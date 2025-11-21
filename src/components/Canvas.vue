@@ -6,21 +6,48 @@
 
 <script setup lang="ts">
 import { onMounted, ref, watch } from 'vue'
-import { useGeometryStore, type Point } from '../stores/geometry'
+import { useGeometryStore, type Point, type Line } from '../stores/geometry'
 
 const store = useGeometryStore()
 const canvasRef = ref<HTMLCanvasElement | null>(null)
 let ctx: CanvasRenderingContext2D | null = null
 
-function drawAllPoints(): void {
+function drawAll(): void {
   if (!ctx || !canvasRef.value) return
 
   const canvas = canvasRef.value
   ctx.clearRect(0, 0, canvas.width, canvas.height)
 
+  // 坐标转换简单版：原点在 (300, 200)，1 单位 = 30 像素
+  const toScreen = (x: number, y: number) => {
+    return {
+      sx: 300 + x * 30,
+      sy: 200 - y * 30
+    }
+  }
+
+  // 先画线段（这样线段在点的下面/上面都可以）
+  store.lines.forEach((l: Line) => {
+    const { sx: x1, sy: y1 } = toScreen(l.x1, l.y1)
+    const { sx: x2, sy: y2 } = toScreen(l.x2, l.y2)
+
+    ctx.beginPath()
+    ctx.moveTo(x1, y1)
+    ctx.lineTo(x2, y2)
+    ctx.strokeStyle = '#3498db'
+    ctx.lineWidth = 2
+    ctx.stroke()
+
+    // 在线段中点标一下 L1、L2…
+    const mx = (x1 + x2) / 2
+    const my = (y1 + y2) / 2
+    ctx.font = '12px sans-serif'
+    ctx.fillStyle = '#3498db'
+    ctx.fillText(l.id, mx + 6, my - 6)
+  })
+
   store.points.forEach((p: Point) => {
-    const x = 300 + p.x * 30
-    const y = 200 - p.y * 30
+    const { sx: x, sy: y } = toScreen(p.x, p.y)
 
     ctx.beginPath()
     ctx.arc(x, y, 4, 0, Math.PI * 2)
@@ -28,6 +55,7 @@ function drawAllPoints(): void {
     ctx.fill()
 
     ctx.font = '12px sans-serif'
+    ctx.fillStyle = '#2c3e50'
     ctx.fillText(p.id, x + 6, y - 6)
   })
 }
@@ -40,13 +68,13 @@ onMounted(() => {
   if (!context) return
 
   ctx = context
-  drawAllPoints()
+  drawAll()
 })
 
 watch(
-  () => store.points,
+  () => [store.points, store.lines],
   () => {
-    drawAllPoints()
+    drawAll()
   },
   { deep: true }
 )
