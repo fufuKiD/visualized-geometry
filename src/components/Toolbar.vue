@@ -20,6 +20,9 @@
 
     <button @click="onCreate">创建点</button>
 
+    <!-- 新增：清空按钮 -->
+    <button @click="onClear">清空画布</button>
+
     <p v-if="errorMessage" class="error">
       {{ errorMessage }}
     </p>
@@ -49,6 +52,11 @@ function onCreate(): void {
   xInput.value = ''
   yInput.value = ''
 }
+
+function onClear(): void {
+  store.clearAll()
+}
+
 </script>
 
 <style scoped>
