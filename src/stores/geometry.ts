@@ -28,6 +28,17 @@ export interface Line {
   originalY2: string
 }
 
+// 圆的数据结构
+export interface Circle {
+  id: string
+  x: number
+  y: number
+  r: number
+  originalX: string
+  originalY: string
+  originalR: string
+}
+
 interface ValidateOk {
   ok: true
   value: number
@@ -40,7 +51,7 @@ interface ValidateFail {
 
 type ValidateResult = ValidateOk | ValidateFail
 
-// 线段创建的返回类型
+// 点创建的返回类型
 interface AddPointOk {
   ok: true
 }
@@ -64,6 +75,18 @@ interface AddLineFail {
 }
 
 export type AddLineResult = AddLineOk | AddLineFail
+
+// 点创建的返回类型
+interface AddCircleOk {
+  ok: true
+}
+
+interface AddCircleFail {
+  ok: false
+  message: string
+}
+
+export type AddCircleResult = AddCircleOk | AddCircleFail
 
 function validateExpression(expr: string): ValidateResult {
   const trimmed = (expr || '').trim()
@@ -107,9 +130,11 @@ function validateExpression(expr: string): ValidateResult {
 export const useGeometryStore = defineStore('geometry', () => {
   const points = ref<Point[]>([])
   const lines = ref<Line[]>([])
+  const circles = ref<Circle[]>([])
 
   const nextPointId = ref(1)
   const nextLineId = ref(1)
+  const nextCircleId = ref(1)
 
   // 从输入创建点
   function addPointFromInput(inputX: string, inputY: string): AddPointResult {
@@ -172,19 +197,62 @@ export const useGeometryStore = defineStore('geometry', () => {
     return { ok: true }
   }
 
+  // 从输入创建圆
+  function addCircleFromInput(
+    xInput: string,
+    yInput: string,
+    rInput: string
+    ): AddCircleResult {
+    const xCheck = validateExpression(xInput)
+    const yCheck = validateExpression(yInput)
+    const rCheck = validateExpression(rInput)
+
+    if (xCheck.ok === false || yCheck.ok === false || rCheck.ok === false) {
+      return {
+        ok: false,
+        message: '圆心坐标或半径表达式无效，请检查输入'
+      }
+    }
+
+    if (rCheck.value <= 0) {
+      return {
+        ok: false,
+        message: '半径必须为正数'
+      }
+    }
+
+    const id = `C${nextCircleId.value++}`
+
+    circles.value.push({
+      id,
+      x: xCheck.value,
+      y: yCheck.value,
+      r: rCheck.value,
+      originalX: xInput.trim(),
+      originalY: yInput.trim(),
+      originalR: rInput.trim()
+    })
+
+    return { ok: true }
+  }
   // 清空
   function clearAll(): void {
     points.value = []
     lines.value = []
+    circles.value = []
+
     nextPointId.value = 1
     nextLineId.value = 1
+    nextCircleId.value = 1
   }
 
   return {
     points,
     lines,
+    circles,
     addPointFromInput,
     addLineFromInput,
+    addCircleFromInput,
     clearAll
   }
 })

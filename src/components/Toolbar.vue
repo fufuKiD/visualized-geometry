@@ -62,9 +62,41 @@
 
     <button @click="onCreateLine">创建线段</button>
 
+    <!-- 圆创建区域（FR1.3） -->
     <hr />
 
+    <div class="field">
+      <label>圆心 x：</label>
+      <input 
+        v-model="circleXInput" 
+        placeholder="例如：0" 
+        @keydown.enter.prevent="onCreateCircle"
+      />
+    </div>
+
+    <div class="field">
+      <label>圆心 y：</label>
+      <input
+        v-model="circleYInput" 
+        placeholder="例如：0"
+        @keydown.enter.prevent="onCreateCircle"
+      />
+    </div>
+
+    <div class="field">
+      <label>半径 r：</label>
+      <input 
+        v-model="circleRInput" 
+        placeholder="例如：1" 
+        @keydown.enter.prevent="onCreateCircle"
+      />
+    </div>
+
+    <button @click="onCreateCircle">创建圆</button>
+
     <!-- 清空按钮 -->
+     <hr />
+
     <button @click="onClear">清空画布</button>
 
     <p v-if="errorMessage" class="error">
@@ -78,7 +110,8 @@ import { ref } from 'vue'
 import { 
   useGeometryStore, 
   type AddPointResult,
-  type AddLineResult 
+  type AddLineResult,
+  type AddCircleResult
 } from '../stores/geometry'
 
 const store = useGeometryStore()
@@ -92,6 +125,11 @@ const x1Input = ref<string>('')
 const y1Input = ref<string>('')
 const x2Input = ref<string>('')
 const y2Input = ref<string>('')
+
+// 圆相关输入
+const circleXInput = ref<string>('')
+const circleYInput = ref<string>('')
+const circleRInput = ref<string>('')
 
 // 错误提示
 const errorMessage = ref<string>('')
@@ -131,6 +169,25 @@ function onCreateLine(): void {
   y1Input.value = ''
   x2Input.value = ''
   y2Input.value = ''
+}
+
+function onCreateCircle(): void {
+  errorMessage.value = ''
+
+  const result: AddCircleResult = store.addCircleFromInput(
+    circleXInput.value,
+    circleYInput.value,
+    circleRInput.value
+  )
+
+  if (result.ok === false) {
+    errorMessage.value = result.message || '创建圆失败，请检查输入'
+    return
+  }
+
+  circleXInput.value = ''
+  circleYInput.value = ''
+  circleRInput.value = ''
 }
 
 function onClear(): void {

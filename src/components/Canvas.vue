@@ -6,7 +6,7 @@
 
 <script setup lang="ts">
 import { onMounted, ref, watch } from 'vue'
-import { useGeometryStore, type Point, type Line } from '../stores/geometry'
+import { useGeometryStore, type Point, type Line, type Circle } from '../stores/geometry'
 
 const store = useGeometryStore()
 const canvasRef = ref<HTMLCanvasElement | null>(null)
@@ -25,6 +25,22 @@ function drawAll(): void {
       sy: 200 - y * 30
     }
   }
+
+  // 画圆
+  store.circles.forEach((c: Circle) => {
+    const { sx: cx, sy: cy } = toScreen(c.x, c.y)
+    const radius = c.r * 30  // 1 单位 = 30 像素
+
+    ctx.beginPath()
+    ctx.arc(cx, cy, radius, 0, Math.PI * 2)
+    ctx.strokeStyle = '#e67e22'
+    ctx.lineWidth = 2
+    ctx.stroke()
+
+    ctx.font = '12px sans-serif'
+    ctx.fillStyle = '#e67e22'
+    ctx.fillText(c.id, cx + radius + 6, cy - 6)
+  })
 
   // 先画线段（这样线段在点的下面/上面都可以）
   store.lines.forEach((l: Line) => {
@@ -72,7 +88,7 @@ onMounted(() => {
 })
 
 watch(
-  () => [store.points, store.lines],
+  () => [store.points, store.lines, store.circles],
   () => {
     drawAll()
   },
