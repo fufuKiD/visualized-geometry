@@ -1,191 +1,142 @@
-# Visualized Geometry 文档中心（Docs Hub）
+# Visualized Geometry
 
-本文件作为 **项目文档首页**，用于统一管理：
-
-* 需求文档（FR / NFR）
-* 设计文档
-* 前端 / 后端开发说明
-* 测试文档
-* 任务拆分与进度跟踪
-
-适用对象：**开发者、测试人员、项目管理者**。
+**Visualized Geometry** 是一个面向中学生与教师的几何可视化与推理工具，旨在帮助学生直观理解几何图形、属性和几何关系。项目基于 **Vue 3** 与 **TypeScript** 架构，使用原生 **Canvas** 进行几何绘制，并集成 AI 推理模块，提供几何推理与属性计算。
 
 ---
 
-## 📘 目录
-
-* [1. 文档结构](#1-文档结构)
-* [2. 需求总览（FR / NFR）](#2-需求总览fr--nfr)
-* [3. 用户故事](#3-用户故事)
-* [4. 系统设计概要](#4-系统设计概要)
-* [5. 数据模型（MVP）](#5-数据模型mvp)
-* [6. Gantt 任务计划（MVP）](#6-gantt-任务计划mvp)
-* [7. 文件与后端 API 契约](#7-文件与后端-api-契约)
-* [8. 测试文档入口](#8-测试文档入口)
-
----
-
-# 1. 文档结构
-
-项目整体文档目录结构如下：
+## 📂 项目结构
 
 ```
-docs/
-├── shared/
-│   ├── README.md            # 文档中心（你正在看）
-│   ├── requirements.md      # 需求文档（PRD）
-│   ├── design.md            # 设计文档
-│   ├── tasks.md             # 任务拆分与排期
-│   └── api-contract.md      # 后端 API 契约（概念版）
-├── frontend/
-│   ├── architecture.md      # 前端架构（组件、状态管理、数据流）
-│   ├── canvas-flow.md       # Canvas 与 CindyJS 通信机制
-│   └── ui-ux.md             # UI/UX 说明
-├── backend/
-│   ├── environment.md       # 环境配置（未来后端）
-│   └── schema.md            # 数据库 schema（预留）
-└── testing/
-    ├── test-plan.md         # 测试计划
-    ├── test-cases.md        # 测试用例
-    └── bug-report-template.md
+/docs
+  /backend        # 后端设计与实现
+  /frontend       # 前端设计与实现
+  /shared         # 共享的设计文档与项目说明
+    design.md     # 项目设计文档
+    README.md     # 项目首页说明
+    requirements.md # 需求文档
+    tasks.md       # 任务拆分文档
+  /testing        # 测试文档与报告
 ```
 
 ---
 
-# 2. 需求总览（FR / NFR）
+## 🚀 项目目标
 
-## 功能性需求（Functional Requirements）
-
-| 编号        | 名称      | 描述                     | 状态   |
-| --------- | ------- | ---------------------- | ---- |
-| **FR1.1** | 点创建     | 输入表达式创建点（x、y）          | TODO |
-| **FR1.2** | 线段创建    | 通过两点 / 起点+长度+角度        | TODO |
-| **FR1.3** | 圆创建     | 圆心+半径（支持表达式）           | TODO |
-| **FR1.4** | 模板图形    | 三角形、矩形（含等边、正方形）        | TODO |
-| **FR1.5** | 图形编辑    | 选择 / 修改参数（非自由拖拽）       | TODO |
-| **FR1.6** | 图形移动/删除 | 整体移动、删除图形              | TODO |
-| **FR2.1** | 属性显示    | 长度/角度/面积，代数友好表示        | TODO |
-| **FR2.2** | 几何关系识别  | 平行/垂直/相等/共线等           | TODO |
-| **FR3.1** | 保存      | localStorage 保存图形 JSON | TODO |
-| **FR3.2** | 加载      | localStorage 加载图形 JSON | TODO |
+* **几何图形创建与编辑**：支持点、线段、圆等几何对象的绘制、编辑和交互。
+* **几何属性计算与推导**：通过 AI 模型，自动推导图形的属性，如长度、角度、面积等。
+* **几何关系推导**：推理图形间的几何关系，如平行、垂直、相等等，并给出推理过程和代数表达式。
+* **响应式设计**：采用 **Tailwind CSS** 构建简洁且响应式的用户界面，确保在不同设备上均能流畅使用。
 
 ---
 
-## 非功能性需求（NFR）
+## 🛠️ 技术栈
 
-| 编号       | 描述                         |
-| -------- | -------------------------- |
-| **NFR1** | 操作需实时响应（毫秒级）               |
-| **NFR2** | 代数表示保持精确（sqrt、pi）          |
-| **NFR3** | UI 简洁、中学生可快速理解             |
-| **NFR4** | 浏览器兼容（Chrome/Edge/Firefox） |
-| **NFR5** | 代码可维护、可扩展                  |
-| **NFR6** | 可平滑迁移后端                    |
+* **前端框架**：Vue 3 + Composition API + TypeScript
+* **状态管理**：Pinia
+* **UI框架**：Tailwind CSS
+* **构建工具**：Vite
+* **数学解析**：自定义安全的数学表达式解析器
+* **AI 模型**：集成推理模型，计算几何属性并推导几何关系
 
 ---
 
-# 3. 用户故事
+## 🔧 安装与运行
 
-* **作为学生**，我希望通过输入表达式创建点（如 `sqrt(2)`、`pi/2`），避免绘制不准。
-* **作为学生**，我希望系统显示代数属性（如角度 `π/3`），用于验证几何定理。
-* **作为学生**，我希望看到图形间的关系（平行、垂直、等长）。
-* **作为学生**，我希望能够保存当前作业，第二天继续学习。
-* **作为教师**，我希望学生可以观察几何问题的多种变化。
+### 1. 克隆项目
 
----
-
-# 4. 系统设计概要
-
-## 前端架构（概要版）
-
-```mermaid
-flowchart TD
-UI[界面组件<br>Vue 3] --> Store[Pinia 状态管理]
-Canvas[CindyJS Canvas] --> Store
-Store --> Canvas
-Store --> UI
+```bash
+git clone https://github.com/your-username/visualized-geometry.git
+cd visualized-geometry
 ```
 
-### 数据流核心思想
+### 2. 安装依赖
 
-* **用户输入表达式 → math.js 解析为数值 → 存入 Pinia → 渲染到 Canvas（CindyJS）**
-* **每个元素保留 originalInput（如 "sqrt(2)"）用于代数展示**
+确保你已经安装了 [Node.js](https://nodejs.org/)（推荐使用 LTS 版本）。
 
----
-
-# 5. 数据模型（MVP）
-
-以下为保存/加载使用的 JSON 数据结构（与未来 API 契约兼容）：
-
-```json
-[
-  {
-    "type": "point",
-    "id": "point_A",
-    "label": "A",
-    "x": 1.414,
-    "y": 1.047,
-    "originalXInput": "sqrt(2)",
-    "originalYInput": "pi/3"
-  },
-  {
-    "type": "lineSegment",
-    "id": "line_AB",
-    "startPointId": "point_A",
-    "endPointId": "point_B",
-    "originalLengthInput": "2*sqrt(2)"
-  }
-]
+```bash
+npm install
 ```
 
----
+### 3. 启动开发服务器
 
-# 6. Gantt 任务计划（MVP）
-
-> 以 4 周为周期（你的项目进度可按需修改）
-
-| 周          | 任务内容                 | 状态  |
-| ---------- | -------------------- | --- |
-| **Week 1** | 环境搭建、文档、FR1.1 点创建    | 进行中 |
-| **Week 2** | 线段/圆/模板图形（FR1.2–1.4） | 未开始 |
-| **Week 3** | 属性系统 + 关系识别（FR2）     | 未开始 |
-| **Week 4** | 保存/加载（FR3），整合、测试     | 未开始 |
-
----
-
-# 7. 文件与后端 API 契约
-
-虽然 MVP 不接入后端，但前端保存逻辑需遵循未来 API 格式：
-
-## 保存（POST /api/drawings）——概念版
-
-```json
-{
-  "name": "my-geometry",
-  "data": [ /* 图形数组 */ ],
-  "version": "1.0"
-}
+```bash
+npm run dev
 ```
 
-## 加载（GET /api/drawings/{id}）
+打开浏览器并访问 `http://localhost:3000` 查看项目。
 
-```json
-{
-  "name": "my-geometry",
-  "data": [ /* 图形数组 */ ],
-  "version": "1.0",
-  "lastModified": "2025-11-19T10:30:00Z"
-}
+### 4. 构建项目
+
+```bash
+npm run build
 ```
+
+该命令将构建项目并输出到 `dist/` 目录，适用于生产环境部署。
 
 ---
 
-# 8. 测试文档入口
+## 💡 使用说明
 
-测试文档位于 `docs/testing/`：
+1. **创建几何图形**：
 
-* **test-plan.md**：总体测试策略
-* **test-cases.md**：单元/集成/手工测试用例
-* **bug-report-template.md**：缺陷报告模板
+   * 在画布上点击以创建点、线段、圆等几何图形。
+   * 也可以输入数学表达式（如 `sqrt(2)`）来创建点和圆。
+
+2. **查看几何属性**：
+
+   * 点击图形，右侧属性面板将显示其属性（如坐标、长度、角度等）。
+
+3. **推导几何关系**：
+
+   * 通过 AI 模型自动推导几何图形之间的关系（如平行、垂直、相等等），并显示推理过程。
+
+4. **保存与加载**：
+
+   * 可将当前场景保存至浏览器本地存储，便于后续加载与编辑。
+
+---
+
+## 🧪 测试
+
+项目使用 **Vitest** 进行单元测试与集成测试。运行以下命令执行测试：
+
+```bash
+npm run test
+```
+
+测试文件位于：
+
+* **/tests/unit-tests**：单元测试
+* **/tests/integration-tests**：集成测试
+
+---
+
+## 🌱 贡献
+
+我们欢迎所有贡献！以下是如何参与：
+
+1. Fork 这个仓库。
+2. 创建一个新的功能分支（`git checkout -b feature-branch`）。
+3. 提交你的改动（`git commit -am 'Add new feature'`）。
+4. 推送到分支（`git push origin feature-branch`）。
+5. 提交 Pull Request。
+
+---
+
+## 📜 许可证
+
+该项目使用 [MIT 许可证](LICENSE)，请随意使用和修改。
+
+---
+
+## 📣 致谢
+
+感谢以下开源项目：
+
+* [Vue 3](https://vuejs.org/)
+* [Tailwind CSS](https://tailwindcss.com/)
+* [KaTeX](https://katex.org/)
+* [Vite](https://vitejs.dev/)
+* [Pinia](https://pinia.vuejs.org/)
 
 ---

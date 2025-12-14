@@ -1,207 +1,139 @@
-# Visualized Geometry 🌐
+# Visualized Geometry
 
-**参数化·可视化·几何学习工具（MVP）**
+**Visualized Geometry** 是一个用于中学几何学习的可视化工具，支持用户通过图形界面绘制几何图形、查看属性、推导几何关系，并通过 AI 模型获取详细的几何推理过程。
 
-Visualized Geometry 是一个面向 **中学生** 的**平面几何可视化学习工具**。
-主要特点：通过 **数学表达式输入（如 `sqrt(2)`、`pi/2`）** 创建精确的几何对象，并提供实时属性显示与关系标记（平行、垂直等）。
+### 🚀 项目目标
 
-本项目基于 **Vue 3 + Vite** 前端技术栈，并使用 **CindyJS** 进行几何渲染。
-MVP 阶段采用前后端分离设计，数据存储使用浏览器本地 localStorage（未来可平滑迁移后端 API）。
-
----
-
-## 📘 目录
-
-* [项目介绍](#项目介绍)
-* [技术栈](#技术栈)
-* [快速开始](#快速开始)
-* [项目结构](#项目结构)
-* [核心功能（MVP）](#核心功能mvp)
-* [伪代码示例](#伪代码示例)
-* [常见问题（FAQ）](#常见问题faq)
-* [许可证](#许可证)
+* **实时几何绘制与交互**：用户可以创建点、线段、圆等几何图形，实时查看几何属性（如长度、角度、面积）。
+* **几何推理与属性计算**：通过 AI 模型，自动推导图形的几何关系并给出代数表达式。
+* **高效的开发体验**：采用 **Vue 3 + TypeScript**，构建现代化前端架构，确保代码的可维护性和扩展性。
 
 ---
 
-## 项目介绍
+## 🛠️ 技术栈
 
-Visualized Geometry 旨在提供一个 **精确输入 + 实时反馈 + 代数友好呈现** 的几何教学体验。
-
-🎯 **目标使用者：** 中学生、教师
-🎯 **MVP 核心范围（FR1–FR3）：**
-
-* **点 / 线段 / 圆 / 三角形 / 矩形** 的参数化创建
-* 实时属性显示（代数优先，如显示 `√2` 而不是 `1.414`）
-* 基本几何关系识别：平行、垂直、长度相等等
-* 本地保存 / 加载（localStorage）
-
-❌ 当前不包含：自由拖拽创建、用户登录、云同步、多用户协作等功能。
+* **前端框架**：Vue 3 + Composition API + TypeScript
+* **状态管理**：Pinia（Vue 3 的官方状态管理库）
+* **UI框架**：Tailwind CSS（响应式布局，简洁高效）
+* **数学解析**：自定义安全的数学表达式解析器
+* **AI 推理模块**：集成推理模型进行几何属性与关系推导（可调用后端 API）
+* **构建工具**：Vite（快速开发与构建）
 
 ---
 
-## 技术栈
+## 📂 项目结构
 
-| 类别     | 技术               | 用途                    |
-| ------ | ---------------- | --------------------- |
-| 前端框架   | **Vue.js 3**     | 组件化 UI、响应式数据          |
-| 构建工具   | **Vite**         | 开发服务器 + 打包            |
-| 状态管理   | **Pinia**        | 统一管理点/线/图形数据          |
-| 几何渲染   | **CindyJS**      | 绘制点线圆、实时几何计算          |
-| 数学解析   | **math.js**      | 将 `sqrt(2)` → 数值，解析输入 |
-| 数学公式渲染 | **KaTeX**        | 在属性面板渲染代数表达式          |
-| 本地存储   | **localStorage** | MVP 保存/加载图形 JSON      |
-
----
-
-## 快速开始
-
-### 推荐 IDE
-
-* **VS Code** + 官方 Vue 插件（Vue (Official)）
-  ⚠️ 建议禁用旧插件 Vetur。
-
-### 推荐浏览器
-
-* Chrome / Edge / Brave（使用 Vue DevTools）
-* Firefox（使用 Vue DevTools 插件）
+```
+/src
+  /components   # 存放 Vue 组件
+  /core         # 核心功能：数据结构、计算逻辑
+  /canvas       # 绘图引擎：Canvas 渲染与交互
+  /ai           # AI 推理模块：模型请求与结果解析
+  /store        # Pinia 状态管理
+  /assets       # 静态资源，如图片、图标等
+  /styles       # 样式文件（主要是 Tailwind 配置）
+/public
+  index.html    # 入口 HTML 文件
+/tests
+  unit-tests    # 单元测试目录
+  integration-tests  # 集成测试目录
+```
 
 ---
 
-## Project Setup（来自 Vue 默认 README，已保留）
+## ⚙️ 安装与运行
 
-```sh
+### 1. 克隆项目
+
+```bash
+git clone https://github.com/your-username/visualized-geometry.git
+cd visualized-geometry
+```
+
+### 2. 安装依赖
+
+确保你已经安装了 [Node.js](https://nodejs.org/)（推荐使用 LTS 版本）。
+
+```bash
 npm install
 ```
 
-### 开发环境启动（热重载）
+### 3. 启动开发服务器
 
-```sh
+```bash
 npm run dev
 ```
 
-### 生产构建
+打开浏览器访问 `http://localhost:3000` 即可查看项目。
 
-```sh
+### 4. 构建项目
+
+```bash
 npm run build
 ```
 
----
-
-## 项目结构
-
-```
-visualized-geometry/
-├── docs/                 # 文档（需求、设计、前端、后端、测试）
-├── public/
-│   └── cindy/            # CindyJS core 文件放这里
-├── src/
-│   ├── components/       # Canvas、工具栏、属性面板等
-│   ├── stores/           # Pinia 状态（点/线段/圆）
-│   ├── views/
-│   └── App.vue
-└── README.md             # 你正在看的文件
-```
+该命令会将项目构建到 `dist/` 目录，用于生产环境部署。
 
 ---
 
-## 核心功能（MVP）
+## 💡 使用说明
 
-### ✔ FR1 图形创建
-
-* 输入表达式创建 **点（Point）** ×
-  示例：x = `sqrt(2)`，y = `pi/3`
-* 创建 **线段**（通过两点或 *起点+长度+角度*）
-* 创建 **圆**（圆心+半径）
-* 模板创建三角形、矩形
-
-### ✔ FR2 属性与关系可视化
-
-* 点：显示代数坐标
-* 线段：长度、方向角
-* 圆：半径、面积
-* 三角形、矩形：边长、角度、面积
-* 自动识别 **平行 ||、垂直 ⟂、相等 ==**
-
-### ✔ FR3 保存 / 加载（localStorage）
-
-* 保存 JSON
-* 从本地选择记录并恢复画布
+* **创建几何图形**：在画布上点击，选择点、线段或圆进行创建。你也可以输入数学表达式来创建点和圆。
+* **查看属性**：点击选中图形后，右侧属性面板将显示图形的属性（如坐标、长度、角度等）。
+* **推导几何关系**：通过 AI 推理模块，你可以查看当前图形之间的几何关系（如平行、垂直、相等、共点等），并获取详细的推导过程和代数式表达。
+* **保存与加载**：支持将当前场景保存到浏览器本地存储，方便后续加载与编辑。
 
 ---
 
-## 伪代码示例
+## 🧪 测试
 
-### 📌 Pinia：添加点（带原始输入 originalInput）
+项目使用 **Vitest** 进行单元测试和集成测试。运行以下命令以执行测试：
 
-```js
-// stores/geometry.js
-const addPoint = (inputX, inputY) => {
-  const x = math.evaluate(inputX)
-  const y = math.evaluate(inputY)
-
-  points.value.push({
-    id: `point_${label.value}`,
-    label: label.value,
-    x, y,
-    originalXInput: inputX,
-    originalYInput: inputY
-  })
-
-  // 渲染至 CindyJS
-  cinderella.addObject({
-    type: "Point",
-    label: label.value,
-    coords: [x, y, 1]
-  })
-
-  label.value = nextLabel(label.value)
-}
+```bash
+npm run test
 ```
 
-### 📌 本地保存
+### 测试目录
 
-```js
-localStorage.setItem("vg_save_" + name, JSON.stringify(elements))
-```
-
-### 📌 本地加载
-
-```js
-const data = JSON.parse(localStorage.getItem("vg_save_" + name))
-restoreToCanvas(data)
-```
+* **/tests/unit-tests**：单元测试
+* **/tests/integration-tests**：集成测试
 
 ---
 
-## 常见问题（FAQ）
+## 🌱 贡献
 
-### ❓ npm 安装很慢？
+我们欢迎所有贡献！以下是如何贡献的步骤：
 
-使用国内镜像：
-
-```sh
-npm config set registry https://registry.npmmirror.com
-```
-
-### ❓ 浏览器里 CindyJS 加载失败？
-
-请确认：
-
-```
-public/cindy/core.js
-public/cindy/Cindy.js
-```
-
-均已正确放置，并在 index.html 中加载路径一致。
-
-### ❓ 浏览器兼容性？
-
-支持最新的 Chrome / Edge / Firefox（NFR4）。
+1. Fork 这个仓库
+2. 创建一个新的功能分支（`git checkout -b feature-branch`）
+3. 提交你的改动（`git commit -am 'Add new feature'`）
+4. 推送到分支（`git push origin feature-branch`）
+5. 提交 Pull Request
 
 ---
 
-## 许可证
+## 📝 开发日志
 
-**MIT License**
+我们会为每个功能的开发过程生成日志文档，记录每次功能开发的思路、与 AI 的交互、代码实现以及测试验证。
+
+开发日志将保存在 `docs/dev-log/` 目录，按功能模块进行分类。
+
+---
+
+## 📜 许可证
+
+该项目使用 [MIT 许可证](LICENSE)，请随意使用和修改。
+
+---
+
+## 📣 致谢
+
+感谢 [Vue 3](https://vuejs.org/)、[Tailwind CSS](https://tailwindcss.com/)、[KaTeX](https://katex.org/)、[Vite](https://vitejs.dev/)、[Pinia](https://pinia.vuejs.org/) 和其他开源工具的支持！
+
+---
+
+# ✨ 结语
+
+这是一个为几何学习提供支持的工具，我们希望通过清晰、可交互的界面帮助学生更好地理解几何图形的属性和关系，提升他们的学习体验。感谢你对这个项目的关注与支持！
 
 ---
