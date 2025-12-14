@@ -1,0 +1,110 @@
+// src/core/geometry/types.ts
+
+import type { ParsedExpression } from '../expression/expression';
+
+/** 所有几何图元共用的 ID 类型 */
+export type GeometryId = string;
+
+/** 图元类型：用字符串字面量，避免运行时枚举依赖 */
+export type PrimitiveType =
+  | 'point'
+  | 'segment'
+  | 'circle'
+  | 'relation'
+  | 'composite';
+
+export interface BasePrimitive {
+  id: GeometryId;
+  label?: string;
+  type: PrimitiveType;
+}
+
+/**
+ * 点基元：既保留表达式，也保留当前求值后的数值坐标
+ */
+export interface PointPrimitive extends BasePrimitive {
+  type: 'point';
+  xExpr: string;
+  yExpr: string;
+  xEval: ParsedExpression;
+  yEval: ParsedExpression;
+  x: number;
+  y: number;
+}
+
+/**
+ * 线段：通过两个点的 ID 进行连接
+ */
+export interface SegmentPrimitive extends BasePrimitive {
+  type: 'segment';
+  startPointId: GeometryId;
+  endPointId: GeometryId;
+}
+
+/**
+ * 圆：圆心是一个点，半径是表达式
+ */
+export interface CirclePrimitive extends BasePrimitive {
+  type: 'circle';
+  centerPointId: GeometryId;
+  radiusExpr: string;
+  radiusEval: ParsedExpression;
+  radius: number;
+}
+
+/**
+ * 几何关系类型：先用字符串，后面 FR6 再细化也方便
+ */
+export type RelationType =
+  | 'parallel'
+  | 'perpendicular'
+  | 'equal_length'
+  | 'collinear'
+  | 'concentric'
+  | 'tangent';
+
+/**
+ * 关系基元：描述若干实体之间的关系
+ */
+export interface RelationPrimitive extends BasePrimitive {
+  type: 'relation';
+  relationType: RelationType;
+  /** 参与关系的实体 ID 列表，如线段 ID、点 ID 等 */
+  entityIds: GeometryId[];
+}
+
+/**
+ * 组合图形：指向一组基元，可以用 template 标记成某种几何结构
+ */
+export interface CompositeShape extends BasePrimitive {
+  type: 'composite';
+  /** 子实体 ID 列表（可以是点、线段、圆、关系等） */
+  children: GeometryId[];
+  /** 可选：组合图形模板标识，如 "right_triangle" / "isosceles_triangle" 等 */
+  templateKey?: string;
+}
+
+/** 统一的图元并集类型 */
+export type GeometryPrimitive =
+  | PointPrimitive
+  | SegmentPrimitive
+  | CirclePrimitive
+  | RelationPrimitive
+  | CompositeShape;
+
+/* ========= 兼容旧代码的别名（为了解决 VSCode 那一堆 no exported member 的报错） ========= */
+
+/** 旧版本里常用的各种 Id 别名 */
+export type PointId = GeometryId;
+export type SegmentId = GeometryId;
+export type CircleId = GeometryId;
+export type RelationId = GeometryId;
+export type CompositeId = GeometryId;
+
+/** 旧版本里可能用到的类型别名 */
+export type Point = PointPrimitive;
+export type Segment = SegmentPrimitive;
+export type Circle = CirclePrimitive;
+export type Relation = RelationPrimitive;
+export type CompositeType = CompositeShape;
+export type Composite = CompositeShape;

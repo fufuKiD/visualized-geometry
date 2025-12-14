@@ -1,258 +1,287 @@
 // src/stores/geometry.ts
-import { defineStore } from 'pinia'
-import { ref } from 'vue'
-import { evaluate } from 'mathjs'
+import { defineStore } from "pinia";
+import type {
+  GeometryScene,
+  Point,
+  Segment,
+  Circle,
+} from "@/core/geometry/types";
 
-const ALLOWED_EXPR_REGEX = /^[0-9+\-*/^()., _a-zA-Z]+$/
-const MAX_EXPR_LENGTH = 50
-
-// 点的数据结构
-export interface Point {
-  id: string
-  x: number
-  y: number
-  originalX: string
-  originalY: string
+// ---- 结果类型（让 Toolbar 能拿到 ok / message） ----
+export interface AddPointResult {
+  ok: boolean;
+  message?: string;
+  pointId?: string;
 }
 
-// 线段的数据结构
-export interface Line {
-  id: string
-  x1: number
-  y1: number
-  x2: number
-  y2: number
-  originalX1: string
-  originalY1: string
-  originalX2: string
-  originalY2: string
+export interface AddLineResult {
+  ok: boolean;
+  message?: string;
+  segmentId?: string;
 }
 
-// 圆的数据结构
-export interface Circle {
-  id: string
-  x: number
-  y: number
-  r: number
-  originalX: string
-  originalY: string
-  originalR: string
+export interface AddCircleResult {
+  ok: boolean;
+  message?: string;
+  circleId?: string;
 }
 
-interface ValidateOk {
-  ok: true
-  value: number
+// ---- 内部表达式解析结果 ----
+interface ParseResult {
+  ok: boolean;
+  value?: number;
+  message?: string;
 }
 
-interface ValidateFail {
-  ok: false
-  message: string
-}
-
-type ValidateResult = ValidateOk | ValidateFail
-
-// 点创建的返回类型
-interface AddPointOk {
-  ok: true
-}
-
-interface AddPointFail {
-  ok: false
-  field: 'x' | 'y'
-  message: string
-}
-
-export type AddPointResult = AddPointOk | AddPointFail
-
-// 线段创建的返回类型
-interface AddLineOk {
-  ok: true
-}
-
-interface AddLineFail {
-  ok: false
-  message: string
-}
-
-export type AddLineResult = AddLineOk | AddLineFail
-
-// 点创建的返回类型
-interface AddCircleOk {
-  ok: true
-}
-
-interface AddCircleFail {
-  ok: false
-  message: string
-}
-
-export type AddCircleResult = AddCircleOk | AddCircleFail
-
-function validateExpression(expr: string): ValidateResult {
-  const trimmed = (expr || '').trim()
-
-  if (!trimmed) {
-    return { ok: false, message: '请输入表达式，例如 sqrt(2) 或 1/2' }
+// 简单、安全的表达式解析：
+// 支持：
+//
+//  - 纯数字： 1, -2.5
+//  - 常数： pi, e
+//  - sqrt(x)：x 为简单表达式（递归解析）
+//  - 简单二元运算： left op right  （如 pi/3, 2*sqrt(2)）
+//    注意：只支持一个运算符，不支持 1+2+3 这种多项式。
+function parseSimpleExpr(raw: string): ParseResult {
+  const expr = raw.trim();
+  if (!expr) {
+    return { ok: false, message: "表达式为空" };
   }
 
-  if (trimmed.length > MAX_EXPR_LENGTH) {
-    return { ok: false, message: '表达式过长，请简化后再试（最多 50 个字符）' }
+  // 纯数字
+  if (/^[+-]?\d+(\.\d+)?$/.test(expr)) {
+    return { ok: true, value: Number(expr) };
   }
 
-  if (!ALLOWED_EXPR_REGEX.test(trimmed)) {
-    return {
-      ok: false,
-      message: '表达式包含不支持的字符，仅支持数字、运算符和常见函数（如 sqrt、pi）'
-    }
+  // pi / e
+  const lower = expr.toLowerCase();
+  if (lower === "pi") {
+    return { ok: true, value: Math.PI };
+  }
+  if (lower === "e") {
+    return { ok: true, value: Math.E };
   }
 
-  let value: unknown
-  try {
-    value = evaluate(trimmed)
-  } catch {
-    return {
-      ok: false,
-      message: '表达式无法解析，请检查括号是否匹配、函数名是否正确'
-    }
-  }
-
-  if (typeof value !== 'number' || !Number.isFinite(value)) {
-    return {
-      ok: false,
-      message: '表达式结果不是有限数值，请检查是否有非法运算'
-    }
-  }
-
-  return { ok: true, value }
-}
-
-// 几何总仓库
-export const useGeometryStore = defineStore('geometry', () => {
-  const points = ref<Point[]>([])
-  const lines = ref<Line[]>([])
-  const circles = ref<Circle[]>([])
-
-  const nextPointId = ref(1)
-  const nextLineId = ref(1)
-  const nextCircleId = ref(1)
-
-  // 从输入创建点
-  function addPointFromInput(inputX: string, inputY: string): AddPointResult {
-    const xCheck = validateExpression(inputX)
-    if (xCheck.ok === false) {
-      return { ok: false, field: 'x', message: xCheck.message }
-    }
-
-    const yCheck = validateExpression(inputY)
-    if (yCheck.ok === false) {
-      return { ok: false, field: 'y', message: yCheck.message }
-    }
-
-    const id = `P${nextPointId.value++}`
-
-    points.value.push({
-      id,
-      x: xCheck.value,
-      y: yCheck.value,
-      originalX: inputX.trim(),
-      originalY: inputY.trim()
-    })
-
-    return { ok: true }
-  }
-
-  // 从输入创建线段
-  function addLineFromInput(
-    x1Input: string,
-    y1Input: string,
-    x2Input: string,
-    y2Input: string
-  ): AddLineResult {
-    const x1Check = validateExpression(x1Input)
-    const y1Check = validateExpression(y1Input)
-    const x2Check = validateExpression(x2Input)
-    const y2Check = validateExpression(y2Input)
-
-    if (x1Check.ok === false || y1Check.ok === false || x2Check.ok === false || y2Check.ok === false) {
+  // sqrt(...)
+  if (lower.startsWith("sqrt(") && expr.endsWith(")")) {
+    const inner = expr.slice(5, -1); // 去掉 sqrt( 和 )
+    const innerResult = parseSimpleExpr(inner);
+    if (!innerResult.ok || innerResult.value === undefined) {
       return {
         ok: false,
-        message: '线段端点的表达式有误，请检查四个坐标的输入'
-      }
+        message: `sqrt 内部解析失败：${innerResult.message ?? ""}`,
+      };
     }
-
-    const id = `L${nextLineId.value++}`
-
-    lines.value.push({
-      id,
-      x1: x1Check.value,
-      y1: y1Check.value,
-      x2: x2Check.value,
-      y2: y2Check.value,
-      originalX1: x1Input.trim(),
-      originalY1: y1Input.trim(),
-      originalX2: x2Input.trim(),
-      originalY2: y2Input.trim()
-    })
-
-    return { ok: true }
+    if (innerResult.value < 0) {
+      return { ok: false, message: "sqrt 内部必须为非负数" };
+    }
+    return { ok: true, value: Math.sqrt(innerResult.value) };
   }
 
-  // 从输入创建圆
-  function addCircleFromInput(
-    xInput: string,
-    yInput: string,
-    rInput: string
-    ): AddCircleResult {
-    const xCheck = validateExpression(xInput)
-    const yCheck = validateExpression(yInput)
-    const rCheck = validateExpression(rInput)
-
-    if (xCheck.ok === false || yCheck.ok === false || rCheck.ok === false) {
+  // 简单二元运算：left op right
+  // 形式类似： pi/3, sqrt(2)*2, 2*pi
+  const opMatch = expr.match(
+    /^(.+)\s*([+\-*/])\s*(.+)$/
+  );
+  if (opMatch) {
+    const [, leftRaw, op, rightRaw] = opMatch;
+    const left = parseSimpleExpr(leftRaw);
+    if (!left.ok || left.value === undefined) {
       return {
         ok: false,
-        message: '圆心坐标或半径表达式无效，请检查输入'
-      }
+        message: `左侧表达式解析失败：${left.message ?? ""}`,
+      };
     }
-
-    if (rCheck.value <= 0) {
+    const right = parseSimpleExpr(rightRaw);
+    if (!right.ok || right.value === undefined) {
       return {
         ok: false,
-        message: '半径必须为正数'
-      }
+        message: `右侧表达式解析失败：${right.message ?? ""}`,
+      };
     }
 
-    const id = `C${nextCircleId.value++}`
-
-    circles.value.push({
-      id,
-      x: xCheck.value,
-      y: yCheck.value,
-      r: rCheck.value,
-      originalX: xInput.trim(),
-      originalY: yInput.trim(),
-      originalR: rInput.trim()
-    })
-
-    return { ok: true }
-  }
-  // 清空
-  function clearAll(): void {
-    points.value = []
-    lines.value = []
-    circles.value = []
-
-    nextPointId.value = 1
-    nextLineId.value = 1
-    nextCircleId.value = 1
+    let value: number;
+    switch (op) {
+      case "+":
+        value = left.value + right.value;
+        break;
+      case "-":
+        value = left.value - right.value;
+        break;
+      case "*":
+        value = left.value * right.value;
+        break;
+      case "/":
+        if (right.value === 0) {
+          return { ok: false, message: "除数不能为 0" };
+        }
+        value = left.value / right.value;
+        break;
+      default:
+        return { ok: false, message: `不支持的运算符 ${op}` };
+    }
+    return { ok: true, value };
   }
 
+  return { ok: false, message: `暂不支持的表达式：${expr}` };
+}
+
+// ---- 辅助函数 ----
+function createEmptyScene(): GeometryScene {
   return {
-    points,
-    lines,
-    circles,
-    addPointFromInput,
-    addLineFromInput,
-    addCircleFromInput,
-    clearAll
-  }
-})
+    points: {},
+    segments: {},
+    circles: {},
+    relations: {},
+    composites: {},
+  };
+}
+
+function makeId(prefix: string, counter: number): string {
+  return `${prefix}_${counter}`;
+}
+
+const LABELS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+
+function indexToLabel(index: number): string {
+  const base = LABELS[index % LABELS.length];
+  const repeat = Math.floor(index / LABELS.length);
+  return repeat === 0 ? base : `${base}${repeat + 1}`;
+}
+
+// ---- Pinia Store ----
+export const useGeometryStore = defineStore("geometry", {
+  state: () => ({
+    scene: createEmptyScene(),
+    nextLabelIndex: 0,
+    nextIdCounter: 0,
+  }),
+
+  actions: {
+    // 保留你原来的 addPoint，方便内部复用
+    addPoint(p: Point) {
+      this.scene.points[p.id] = p;
+    },
+
+    // FR1.1: 从输入创建点
+    addPointFromInput(xExpr: string, yExpr: string): AddPointResult {
+      const xRes = parseSimpleExpr(xExpr);
+      if (!xRes.ok || xRes.value === undefined) {
+        return {
+          ok: false,
+          message: `x 坐标解析失败：${xRes.message ?? ""}`,
+        };
+      }
+
+      const yRes = parseSimpleExpr(yExpr);
+      if (!yRes.ok || yRes.value === undefined) {
+        return {
+          ok: false,
+          message: `y 坐标解析失败：${yRes.message ?? ""}`,
+        };
+      }
+
+      const id = makeId("P", this.nextIdCounter++);
+      const label = indexToLabel(this.nextLabelIndex++);
+
+      const p: Point = {
+        id,
+        label,
+        xExpr,
+        yExpr,
+        xValue: xRes.value,
+        yValue: yRes.value,
+      };
+
+      this.scene.points[id] = p;
+
+      return { ok: true, pointId: id };
+    },
+
+    // FR1.2: 从输入创建线段（这里只是简单做：根据坐标新建两个点 + 一条线段）
+    addLineFromInput(
+      x1: string,
+      y1: string,
+      x2: string,
+      y2: string
+    ): AddLineResult {
+      const p1Res = this.addPointFromInput(x1, y1);
+      if (!p1Res.ok || !p1Res.pointId) {
+        return {
+          ok: false,
+          message: p1Res.message ?? "起点创建失败",
+        };
+      }
+
+      const p2Res = this.addPointFromInput(x2, y2);
+      if (!p2Res.ok || !p2Res.pointId) {
+        return {
+          ok: false,
+          message: p2Res.message ?? "终点创建失败",
+        };
+      }
+
+      const id = makeId("S", this.nextIdCounter++);
+      const label = `${this.scene.points[p1Res.pointId].label}${
+        this.scene.points[p2Res.pointId].label
+      }`;
+
+      const segment: Segment = {
+        id,
+        label,
+        p1: p1Res.pointId,
+        p2: p2Res.pointId,
+      };
+
+      this.scene.segments[id] = segment;
+
+      return { ok: true, segmentId: id };
+    },
+
+    // FR1.3: 从输入创建圆
+    addCircleFromInput(
+      cxExpr: string,
+      cyExpr: string,
+      rExpr: string
+    ): AddCircleResult {
+      // 先创建圆心点
+      const centerRes = this.addPointFromInput(cxExpr, cyExpr);
+      if (!centerRes.ok || !centerRes.pointId) {
+        return {
+          ok: false,
+          message: centerRes.message ?? "圆心创建失败",
+        };
+      }
+
+      const rRes = parseSimpleExpr(rExpr);
+      if (!rRes.ok || rRes.value === undefined) {
+        return {
+          ok: false,
+          message: `半径解析失败：${rRes.message ?? ""}`,
+        };
+      }
+      if (rRes.value <= 0) {
+        return { ok: false, message: "半径必须为正数" };
+      }
+
+      const id = makeId("C", this.nextIdCounter++);
+      const circle: Circle = {
+        id,
+        label: undefined,
+        center: centerRes.pointId,
+        radiusExpr: rExpr,
+        radiusValue: rRes.value,
+      };
+
+      this.scene.circles[id] = circle;
+
+      return { ok: true, circleId: id };
+    },
+
+    // 清空整个场景
+    clearAll() {
+      this.scene = createEmptyScene();
+      this.nextIdCounter = 0;
+      this.nextLabelIndex = 0;
+    },
+  },
+});

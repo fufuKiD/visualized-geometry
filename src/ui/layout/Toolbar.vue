@@ -67,9 +67,9 @@
 
     <div class="field">
       <label>圆心 x：</label>
-      <input 
-        v-model="circleXInput" 
-        placeholder="例如：0" 
+      <input
+        v-model="circleXInput"
+        placeholder="例如：0"
         @keydown.enter.prevent="onCreateCircle"
       />
     </div>
@@ -77,7 +77,7 @@
     <div class="field">
       <label>圆心 y：</label>
       <input
-        v-model="circleYInput" 
+        v-model="circleYInput"
         placeholder="例如：0"
         @keydown.enter.prevent="onCreateCircle"
       />
@@ -85,9 +85,9 @@
 
     <div class="field">
       <label>半径 r：</label>
-      <input 
-        v-model="circleRInput" 
-        placeholder="例如：1" 
+      <input
+        v-model="circleRInput"
+        placeholder="例如：1"
         @keydown.enter.prevent="onCreateCircle"
       />
     </div>
@@ -95,7 +95,7 @@
     <button @click="onCreateCircle">创建圆</button>
 
     <!-- 清空按钮 -->
-     <hr />
+    <hr />
 
     <button @click="onClear">清空画布</button>
 
@@ -106,95 +106,92 @@
 </template>
 
 <script setup lang="ts">
-import { ref } from 'vue'
-import { 
-  useGeometryStore, 
-  type AddPointResult,
-  type AddLineResult,
-  type AddCircleResult
-} from '../stores/geometry'
+import { ref } from "vue";
+// ✅ 推荐用 @ 别名，指向 src/
+import { useGeometryStore } from "@/stores/geometry";
 
-const store = useGeometryStore()
+const store = useGeometryStore();
 
 // 点相关输入
-const xInput = ref<string>('')
-const yInput = ref<string>('')
+const xInput = ref("");
+const yInput = ref("");
 
 // 线段相关输入
-const x1Input = ref<string>('')
-const y1Input = ref<string>('')
-const x2Input = ref<string>('')
-const y2Input = ref<string>('')
+const x1Input = ref("");
+const y1Input = ref("");
+const x2Input = ref("");
+const y2Input = ref("");
 
 // 圆相关输入
-const circleXInput = ref<string>('')
-const circleYInput = ref<string>('')
-const circleRInput = ref<string>('')
+const circleXInput = ref("");
+const circleYInput = ref("");
+const circleRInput = ref("");
 
 // 错误提示
-const errorMessage = ref<string>('')
+const errorMessage = ref("");
 
 // 创建点
 function onCreatePoint(): void {
-  errorMessage.value = ''
+  errorMessage.value = "";
 
-  const result: AddPointResult = store.addPointFromInput(xInput.value, yInput.value)
+  // ❌ 不再显式写 AddPointResult 类型，交给 TS 推断
+  const result = store.addPointFromInput(xInput.value, yInput.value);
 
-  if (result.ok === false) {
-    errorMessage.value = result.message || '创建点失败，请检查输入'
-    return
+  if (!result.ok) {
+    errorMessage.value = result.message || "创建点失败，请检查输入";
+    return;
   }
 
-  xInput.value = ''
-  yInput.value = ''
+  xInput.value = "";
+  yInput.value = "";
 }
 
 // 创建线段（FR1.2）
 function onCreateLine(): void {
-  errorMessage.value = ''
+  errorMessage.value = "";
 
-  const result: AddLineResult = store.addLineFromInput(
+  const result = store.addLineFromInput(
     x1Input.value,
     y1Input.value,
     x2Input.value,
     y2Input.value
-  )
+  );
 
-  if (result.ok === false) {
-    errorMessage.value = result.message || '创建线段失败，请检查输入'
-    return
+  if (!result.ok) {
+    errorMessage.value = result.message || "创建线段失败，请检查输入";
+    return;
   }
 
-  x1Input.value = ''
-  y1Input.value = ''
-  x2Input.value = ''
-  y2Input.value = ''
+  x1Input.value = "";
+  y1Input.value = "";
+  x2Input.value = "";
+  y2Input.value = "";
 }
 
+// 创建圆
 function onCreateCircle(): void {
-  errorMessage.value = ''
+  errorMessage.value = "";
 
-  const result: AddCircleResult = store.addCircleFromInput(
+  const result = store.addCircleFromInput(
     circleXInput.value,
     circleYInput.value,
     circleRInput.value
-  )
+  );
 
-  if (result.ok === false) {
-    errorMessage.value = result.message || '创建圆失败，请检查输入'
-    return
+  if (!result.ok) {
+    errorMessage.value = result.message || "创建圆失败，请检查输入";
+    return;
   }
 
-  circleXInput.value = ''
-  circleYInput.value = ''
-  circleRInput.value = ''
+  circleXInput.value = "";
+  circleYInput.value = "";
+  circleRInput.value = "";
 }
 
 function onClear(): void {
-  store.clearAll()
-  errorMessage.value = ''
+  store.clearAll();
+  errorMessage.value = "";
 }
-
 </script>
 
 <style scoped>
