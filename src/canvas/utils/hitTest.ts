@@ -1,0 +1,128 @@
+// src/canvas/utils/hitTest.ts
+import type { Vec2, ViewState } from "@/canvas/types";
+import type { GeometryScene } from "@/core/geometry/types";
+import { worldToScreen } from "@/canvas/utils/geom";
+
+export type HitKind = "point" | "segment" | "circle";
+
+export interface HitResult {
+  kind: HitKind;
+  id: string;
+  distancePx: number; // 命中点到图元的屏幕距离，用于排序
+}
+
+export interface HitTestOptions {
+  pointRadiusPx?: number;
+  segmentTolerancePx?: number;
+  circleTolerancePx?: number;
+}
+
+// 这些值后续可以通过 UI 调整，这里先给一个经验默认值
+const DEFAULT_POINT_RADIUS = 8;
+const DEFAULT_SEGMENT_TOL = 6;
+const DEFAULT_CIRCLE_TOL = 6;
+
+// 确保点优先，线段优先于圆
+const KIND_WEIGHT: Record<HitKind, number> = {
+  point: 0,   // 点优先
+  segment: 1, // 其次选线段
+  circle: 2,  // 最后选圆
+};
+
+export function hitTestScene(
+  scene: GeometryScene,
+  view: ViewState,
+  screenPos: Vec2,
+  opts: HitTestOptions = {}
+): HitResult | null {
+  const pointRadius = opts.pointRadiusPx ?? DEFAULT_POINT_RADIUS;
+  const segTol = opts.segmentTolerancePx ?? DEFAULT_SEGMENT_TOL;
+  const circleTol = opts.circleTolerancePx ?? DEFAULT_CIRCLE_TOL;
+
+  const hits: HitResult[] = [];
+
+  // 1) 线段命中：计算点到线段的屏幕距离
+  for (const seg of Object.values(scene.segments)) {
+    const p1 = scene.points[seg.startPointId];
+    const p2 = scene.points[seg.endPointId];
+    if (!p1 || !p2) continue;
+
+    const a = worldToScreen(view, { x: p1.x, y: p1.y });
+    const b = worldToScreen(view, { x: p2.x, y: p2.y });
+
+    const dist = distancePointToSegment(screenPos, a, b);
+    if (dist <= segTol) {
+      hits.push({ kind: "segment", id: seg.id, distancePx: dist });
+    }
+  }
+
+  // 2) 点命中：直接比较 screen 距离
+  for (const pt of Object.values(scene.points)) {
+    const sp = worldToScreen(view, { x: pt.x, y: pt.y });
+    const dx = sp.x - screenPos.x;
+    const dy = sp.y - screenPos.y;
+    const dist = Math.hypot(dx, dy);
+    if (dist <= pointRadius) {
+      hits.push({ kind: "point", id: pt.id, distancePx: dist });
+    }
+  }
+
+  // 3) 圆命中：只判断圆周（环带），不判断内部填充
+  for (const circle of Object.values(scene.circles)) {
+    const center = scene.points[circle.centerPointId];
+    if (!center) continue;
+
+    const sc = worldToScreen(view, { x: center.x, y: center.y });
+    const rPx = circle.radius * view.zoom;
+    if (!Number.isFinite(rPx) || rPx <= 0) continue;
+
+    const dx = screenPos.x - sc.x;
+    const dy = screenPos.y - sc.y;
+    const distCenter = Math.hypot(dx, dy);
+    const distToRing = Math.abs(distCenter - rPx);
+
+    if (distToRing <= circleTol) {
+      hits.push({ kind: "circle", id: circle.id, distancePx: distToRing });
+    }
+  }
+
+  if (hits.length === 0) return null;
+
+  // ✅ 正确版排序：先距离，再 kind 优先级
+  hits.sort((a, b) => {
+    if (a.distancePx !== b.distancePx) {
+      return a.distancePx - b.distancePx;
+    }
+    const wa = KIND_WEIGHT[a.kind];
+    const wb = KIND_WEIGHT[b.kind];
+    return wa - wb;
+  });
+
+  return hits[0];
+}
+
+function distancePointToSegment(p: Vec2, a: Vec2, b: Vec2): number {
+  const abx = b.x - a.x;
+  const aby = b.y - a.y;
+  const abLen2 = abx * abx + aby * aby;
+
+  if (abLen2 === 0) {
+    const dx = p.x - a.x;
+    const dy = p.y - a.y;
+    return Math.hypot(dx, dy);
+  }
+
+  let t =
+    ((p.x - a.x) * abx + (p.y - a.y) * aby) /
+    abLen2;
+
+  t = Math.max(0, Math.min(1, t));
+
+  const projX = a.x + t * abx;
+  const projY = a.y + t * aby;
+
+  const dx = p.x - projX;
+  const dy = p.y - projY;
+
+  return Math.hypot(dx, dy);
+}

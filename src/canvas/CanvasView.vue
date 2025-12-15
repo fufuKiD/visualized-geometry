@@ -3,47 +3,61 @@
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted, watchEffect } from 'vue'
-import { useGeometryStore } from '@/stores/geometry'
-import { renderScene } from './renderer/renderScene'
+import { ref, onMounted, onBeforeUnmount, watchEffect } from "vue";
+import { useGeometryStore } from "@/stores/geometry";
+import { renderScene } from "./renderer/renderScene";
+import { createDefaultView, type ViewState } from "@/canvas/types";
 
-const canvasRef = ref<HTMLCanvasElement | null>(null)
-const geometryStore = useGeometryStore()
+const canvasRef = ref<HTMLCanvasElement | null>(null);
+const geometryStore = useGeometryStore();
 
-let ctx: CanvasRenderingContext2D | null = null
+let ctx: CanvasRenderingContext2D | null = null;
+let ro: ResizeObserver | null = null;
 
-// FR3.1 阶段最简单的 viewState
-const viewState = {
-  width: 0,
-  height: 0,
-}
+const viewState: ViewState = createDefaultView({ width: 0, height: 0 });
 
-// 先占位，FR3.3 / FR4 再用
 const selectionState = {
   selectedIds: new Set<string>(),
+};
+
+function syncCanvasSize(canvas: HTMLCanvasElement) {
+  const dpr = window.devicePixelRatio || 1;
+  const rect = canvas.getBoundingClientRect();
+
+  const w = Math.max(1, Math.floor(rect.width * dpr));
+  const h = Math.max(1, Math.floor(rect.height * dpr));
+
+  if (canvas.width !== w) canvas.width = w;
+  if (canvas.height !== h) canvas.height = h;
+
+  viewState.viewport.width = w;
+  viewState.viewport.height = h;
 }
 
 onMounted(() => {
-  if (!canvasRef.value) return
+  const canvas = canvasRef.value;
+  if (!canvas) return;
 
-  const canvas = canvasRef.value
-  ctx = canvas.getContext('2d')
+  ctx = canvas.getContext("2d");
+  if (!ctx) return;
 
-  // 设置 canvas 像素尺寸（非常重要）
-  viewState.width = canvas.clientWidth
-  viewState.height = canvas.clientHeight
-  canvas.width = viewState.width
-  canvas.height = viewState.height
-})
+  // 初次同步尺寸
+  syncCanvasSize(canvas);
 
-// ✅ CanvasView 的“唯一核心动作”
+  // 监听容器尺寸变化（窗口缩放 / layout 变化）
+  ro = new ResizeObserver(() => {
+    syncCanvasSize(canvas);
+  });
+  ro.observe(canvas);
+});
+
+onBeforeUnmount(() => {
+  ro?.disconnect();
+  ro = null;
+});
+
 watchEffect(() => {
-  if (!ctx) return
-  renderScene(
-    ctx,
-    geometryStore.scene,
-    viewState,
-    selectionState
-  )
-})
+  if (!ctx) return;
+  renderScene(ctx, geometryStore.scene, viewState, selectionState);
+});
 </script>

@@ -1,41 +1,41 @@
 // src/canvas/renderer/drawPoint.ts
 import type { PointPrimitive } from "@/core/geometry/types";
-
-export type SelectionState = {
-  selectedIds: Set<string>;
-  hoveredId?: string;
-};
+import type { ViewState, SelectionState } from "@/canvas/types";
+import { worldToScreen } from "@/canvas/utils/geom";
 
 type DrawPointOptions = {
-  radius?: number;
+  radius?: number;     // screen 半径（像素）
   showLabel?: boolean;
 };
 
 export function drawPoint(
   ctx: CanvasRenderingContext2D,
   pt: PointPrimitive,
+  view: ViewState,
   selection: SelectionState,
   opts: DrawPointOptions = {}
 ) {
-  const radius: number = opts.radius ?? 5;       // ✅ 保证是 number
+  const radius: number = opts.radius ?? 5;
   const showLabel = opts.showLabel ?? true;
 
   const isSelected = selection.selectedIds.has(pt.id);
   const isHovered = selection.hoveredId === pt.id;
 
-  const label = pt.label ?? pt.id;               // label 可选没关系
+  const label = pt.label ?? pt.id;
+
+  // world -> screen
+  const sp = worldToScreen(view, { x: pt.x, y: pt.y });
 
   ctx.save();
 
-  // ✅ pt.x / pt.y 在 PointPrimitive 里是 number
   ctx.beginPath();
-  ctx.arc(pt.x, pt.y, radius, 0, Math.PI * 2);
+  ctx.arc(sp.x, sp.y, radius, 0, Math.PI * 2);
   ctx.fillStyle = "#111827";
   ctx.fill();
 
   if (isSelected || isHovered) {
     ctx.beginPath();
-    ctx.arc(pt.x, pt.y, radius + 4, 0, Math.PI * 2);
+    ctx.arc(sp.x, sp.y, radius + 4, 0, Math.PI * 2);
     ctx.lineWidth = 2;
     ctx.strokeStyle = isSelected ? "#2563eb" : "#f59e0b";
     ctx.stroke();
@@ -46,7 +46,7 @@ export function drawPoint(
     ctx.fillStyle = "#111827";
     ctx.textBaseline = "middle";
     ctx.textAlign = "left";
-    ctx.fillText(label, pt.x + radius + 6, pt.y - radius - 2);
+    ctx.fillText(label, sp.x + radius + 6, sp.y - radius - 2);
   }
 
   ctx.restore();
