@@ -108,3 +108,12 @@ export type Circle = CirclePrimitive;
 export type Relation = RelationPrimitive;
 export type CompositeType = CompositeShape;
 export type Composite = CompositeShape;
+
+/** 场景：用字典存储，便于按 id 快速索引 */
+export interface GeometryScene {
+  points: Record<GeometryId, PointPrimitive>;
+  segments: Record<GeometryId, SegmentPrimitive>;
+  circles: Record<GeometryId, CirclePrimitive>;
+  relations: Record<GeometryId, RelationPrimitive>;
+  composites: Record<GeometryId, CompositeShape>;
+}

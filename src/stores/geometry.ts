@@ -33,6 +33,14 @@ interface ParseResult {
   message?: string;
 }
 
+import type { ParsedExpression } from "@/core/expression/expression";
+
+function makeParsedExpressionFallback(raw: string, value: number): ParsedExpression {
+  // ⚠️ 这里用 as unknown as 是为了“先对齐类型、先跑通 FR3.1”
+  // 后续 FR2 完整接入时，把它替换为真实的 parse + eval 结果即可
+  return { raw, value } as unknown as ParsedExpression;
+}
+
 // 简单、安全的表达式解析：
 // 支持：
 //
@@ -185,11 +193,14 @@ export const useGeometryStore = defineStore("geometry", {
 
       const p: Point = {
         id,
+        type: "point",
         label,
         xExpr,
         yExpr,
-        xValue: xRes.value,
-        yValue: yRes.value,
+        xEval: makeParsedExpressionFallback(xExpr, xRes.value),
+        yEval: makeParsedExpressionFallback(yExpr, yRes.value),
+        x: xRes.value,
+        y: yRes.value,
       };
 
       this.scene.points[id] = p;
@@ -227,9 +238,10 @@ export const useGeometryStore = defineStore("geometry", {
 
       const segment: Segment = {
         id,
+        type: "segment",
         label,
-        p1: p1Res.pointId,
-        p2: p2Res.pointId,
+        startPointId: p1Res.pointId,
+        endPointId: p2Res.pointId,
       };
 
       this.scene.segments[id] = segment;
@@ -266,10 +278,12 @@ export const useGeometryStore = defineStore("geometry", {
       const id = makeId("C", this.nextIdCounter++);
       const circle: Circle = {
         id,
+        type: "circle",
         label: undefined,
-        center: centerRes.pointId,
+        centerPointId: centerRes.pointId,
         radiusExpr: rExpr,
-        radiusValue: rRes.value,
+        radiusEval: makeParsedExpressionFallback(rExpr, rRes.value),
+        radius: rRes.value,
       };
 
       this.scene.circles[id] = circle;
