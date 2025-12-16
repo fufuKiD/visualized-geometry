@@ -26,6 +26,11 @@ export interface AddCircleResult {
   circleId?: string;
 }
 
+export interface DeleteResult {
+  ok: boolean;
+  message?: string;
+}
+
 // ---- 内部表达式解析结果 ----
 interface ParseResult {
   ok: boolean;
@@ -170,6 +175,33 @@ export const useGeometryStore = defineStore("geometry", {
       this.scene.points[p.id] = p;
     },
 
+    // FR4.1: 根据世界坐标创建点 供画布点击使用
+    addPointAtWorldPosition(x: number, y: number): AddPointResult {
+      const xExpr = x.toFixed(3);
+      const yExpr = y.toFixed(3);
+
+      return this.addPointFromInput(xExpr, yExpr);
+    },
+
+    // FR4.2 拖拽时更新点的世界坐标
+    updatePointPosition(pointId: string, x: number, y: number) {
+      const p = this.scene.points[pointId];
+      if (!p) return;
+
+      // 更新数值坐标
+      p.x = x;
+      p.y = y;
+
+      // 同步更新表达式和求值结果 先简单用数值字符串表示
+      const xExpr = x.toFixed(3);
+      const yExpr = y.toFixed(3);
+
+      p.xExpr = xExpr;
+      p.yExpr = yExpr;
+      p.xEval = makeParsedExpressionFallback(xExpr, x);
+      p.yEval = makeParsedExpressionFallback(yExpr, y);
+    },
+
     // FR1.1: 从输入创建点
     addPointFromInput(xExpr: string, yExpr: string): AddPointResult {
       const xRes = parseSimpleExpr(xExpr);
@@ -249,7 +281,36 @@ export const useGeometryStore = defineStore("geometry", {
       return { ok: true, segmentId: id };
     },
 
-    // FR1.3: 从输入创建圆
+    // FR4.3: 使用已有两个点创建线段 供画布交互使用
+    addSegmentBetweenPoints(startPointId: string, endPointId: string): AddLineResult {
+      if (startPointId === endPointId) {
+        return { ok: false, message: "起点和终点不能是同一个点" };
+      }
+
+      const p1 = this.scene.points[startPointId];
+      const p2 = this.scene.points[endPointId];
+
+      if (!p1 || !p2) {
+        return { ok: false, message: "线段端点不存在" };
+      }
+
+      const id = makeId("S", this.nextIdCounter++);
+      const label = `${p1.label ?? "P"}${p2.label ?? "P"}`;
+
+      const segment: Segment = {
+        id,
+        type: "segment",
+        label,
+        startPointId,
+        endPointId,
+      };
+
+      this.scene.segments[id] = segment;
+
+      return { ok: true, segmentId: id };
+    },
+
+        // FR1.3: 从输入创建圆
     addCircleFromInput(
       cxExpr: string,
       cyExpr: string,
@@ -291,6 +352,114 @@ export const useGeometryStore = defineStore("geometry", {
       return { ok: true, circleId: id };
     },
 
+    // FR4.3: 以一个点为圆心 另一个点在圆上 创建圆
+    addCircleFromPoints(centerPointId: string, radiusPointId: string): AddCircleResult {
+      if (centerPointId === radiusPointId) {
+        return { ok: false, message: "圆心和圆上点不能是同一个点" };
+      }
+
+      const center = this.scene.points[centerPointId];
+      const rp = this.scene.points[radiusPointId];
+
+      if (!center || !rp) {
+        return { ok: false, message: "圆心或圆上点不存在" };
+      }
+
+      const dx = rp.x - center.x;
+      const dy = rp.y - center.y;
+      const r = Math.hypot(dx, dy);
+
+      if (!Number.isFinite(r) || r <= 0) {
+        return { ok: false, message: "半径必须为正数" };
+      }
+
+      const rExpr = r.toFixed(3);
+
+      const id = makeId("C", this.nextIdCounter++);
+      const circle: Circle = {
+        id,
+        type: "circle",
+        label: undefined,
+        centerPointId,
+        radiusExpr: rExpr,
+        radiusEval: makeParsedExpressionFallback(rExpr, r),
+        radius: r,
+      };
+
+      this.scene.circles[id] = circle;
+
+      return { ok: true, circleId: id };
+    },
+
+    // 删除一个点 以及依赖它的线段和圆
+    deletePointAndDependents(pointId: string) {
+      const point = this.scene.points[pointId];
+      if (!point) {
+        return;
+      }
+
+      const segIdsToRemove: string[] = [];
+      for (const seg of Object.values(this.scene.segments)) {
+        if (seg.startPointId === pointId || seg.endPointId === pointId) {
+          segIdsToRemove.push(seg.id);
+        }
+      }
+      for (const sid of segIdsToRemove) {
+        delete this.scene.segments[sid];
+      }
+
+      const circleIdsToRemove: string[] = [];
+      for (const circle of Object.values(this.scene.circles)) {
+        if (circle.centerPointId === pointId) {
+          circleIdsToRemove.push(circle.id);
+        }
+      }
+      for (const cid of circleIdsToRemove) {
+        delete this.scene.circles[cid];
+      }
+
+      delete this.scene.points[pointId];
+    },
+
+    // 删除一条线段
+    deleteSegment(segmentId: string) {
+      if (!this.scene.segments[segmentId]) {
+        return;
+      }
+      delete this.scene.segments[segmentId];
+    },
+
+    // 删除一个圆
+    deleteCircle(circleId: string) {
+      if (!this.scene.circles[circleId]) {
+        return;
+      }
+      delete this.scene.circles[circleId];
+    },
+
+    // 根据 id 删除图元 供画布调用
+    deleteElementById(targetId: string): DeleteResult {
+      if (this.scene.points[targetId]) {
+        this.deletePointAndDependents(targetId);
+        return { ok: true };
+      }
+
+      if (this.scene.segments[targetId]) {
+        this.deleteSegment(targetId);
+        return { ok: true };
+      }
+
+      if (this.scene.circles[targetId]) {
+        this.deleteCircle(targetId);
+        return { ok: true };
+      }
+
+      return {
+        ok: false,
+        message: "未找到要删除的图元",
+      };
+    },
+
     // 清空整个场景
     clearAll() {
       this.scene = createEmptyScene();
@@ -299,3 +468,4 @@ export const useGeometryStore = defineStore("geometry", {
     },
   },
 });
+
