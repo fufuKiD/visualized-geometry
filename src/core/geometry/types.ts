@@ -60,6 +60,7 @@ export type RelationType =
   | 'perpendicular'
   | 'equal_length'
   | 'collinear'
+  | "concurrent"   // ✅ 新增：支持 FR6 的共点
   | 'concentric'
   | 'tangent';
 

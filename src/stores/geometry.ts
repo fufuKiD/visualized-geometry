@@ -5,7 +5,14 @@ import type {
   Point,
   Segment,
   Circle,
+  Relation,
 } from "@/core/geometry/types";
+
+import { createRelation } from "@/core/geometry/relation";
+import {
+  detectDeterministicRelations,
+  type BasicRelation,
+} from "@/core/geometry/relation-detect";
 
 // ---- 结果类型（让 Toolbar 能拿到 ok / message） ----
 export interface AddPointResult {
@@ -458,6 +465,44 @@ export const useGeometryStore = defineStore("geometry", {
         ok: false,
         message: "未找到要删除的图元",
       };
+    },
+
+    // FR6：根据当前 scene 自动检测确定性关系，刷新 scene.relations
+    recomputeDeterministicRelations() {
+      // 1. 调用 core 层检测函数，拿到 BasicRelation 列表
+      const basics: BasicRelation[] = detectDeterministicRelations(this.scene);
+
+      // 2. 用字典承载新的 Relation 集合
+      const relations: Record<string, Relation> = {};
+
+      for (const br of basics) {
+        let entityIds: string[] = [];
+
+        switch (br.kind) {
+          case "parallel":
+          case "perpendicular":
+          case "equal_length":
+            entityIds = [...br.segmentIds];
+            break;
+          case "concurrent":
+            entityIds = [...br.segmentIds];
+            break;
+          case "collinear":
+            entityIds = [...br.pointIds];
+            break;
+        }
+
+        // 使用 FR1 中的 createRelation 统一创建 RelationPrimitive
+        const rel = createRelation({
+          relationType: br.kind, // 这里依赖 RelationType 已包含 'concurrent'
+          entityIds,
+        });
+
+        relations[rel.id] = rel;
+      }
+
+      // 3. 整体替换 relations，避免残留失效关系
+      this.scene.relations = relations;
     },
 
     // 清空整个场景
