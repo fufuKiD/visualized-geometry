@@ -168,15 +168,24 @@ function indexToLabel(index: number): string {
   return repeat === 0 ? base : `${base}${repeat + 1}`;
 }
 
+// ---- 工具类型：点 / 线段 / 圆 ----
+export type GeometryTool = "point" | "segment" | "circle";
+
 // ---- Pinia Store ----
 export const useGeometryStore = defineStore("geometry", {
   state: () => ({
     scene: createEmptyScene(),
     nextLabelIndex: 0,
     nextIdCounter: 0,
+    currentTool: "point" as GeometryTool, // 默认点工具
   }),
 
   actions: {
+    // FR4 / FR7：切换当前工具
+    setCurrentTool(tool: GeometryTool) {
+      this.currentTool = tool;
+    },
+    
     // 保留你原来的 addPoint，方便内部复用
     addPoint(p: Point) {
       this.scene.points[p.id] = p;
@@ -398,34 +407,39 @@ export const useGeometryStore = defineStore("geometry", {
       return { ok: true, circleId: id };
     },
 
-    // 删除一个点 以及依赖它的线段和圆
-    deletePointAndDependents(pointId: string) {
-      const point = this.scene.points[pointId];
-      if (!point) {
-        return;
-      }
+    // 删除一个点 以及依赖它的线段和圆；返回本次实际删除的所有 id
+    deletePointAndDependents(pointId: string): Set<string> {
+      const deleted = new Set<string>();
 
-      const segIdsToRemove: string[] = [];
+      const point = this.scene.points[pointId];
+      if (!point) return deleted;
+
+      // 线段
       for (const seg of Object.values(this.scene.segments)) {
         if (seg.startPointId === pointId || seg.endPointId === pointId) {
-          segIdsToRemove.push(seg.id);
+          deleted.add(seg.id);
         }
       }
-      for (const sid of segIdsToRemove) {
-        delete this.scene.segments[sid];
+      for (const sid of deleted) {
+        // 这里只会删到 segment id
+        if (this.scene.segments[sid]) delete this.scene.segments[sid];
       }
 
-      const circleIdsToRemove: string[] = [];
+      // 圆（圆心依赖该点）
       for (const circle of Object.values(this.scene.circles)) {
         if (circle.centerPointId === pointId) {
-          circleIdsToRemove.push(circle.id);
+          deleted.add(circle.id);
         }
       }
-      for (const cid of circleIdsToRemove) {
-        delete this.scene.circles[cid];
+      for (const id of Array.from(deleted)) {
+        if (this.scene.circles[id]) delete this.scene.circles[id];
       }
 
+      // 点本身
       delete this.scene.points[pointId];
+      deleted.add(pointId);
+
+      return deleted;
     },
 
     // 删除一条线段
@@ -444,27 +458,74 @@ export const useGeometryStore = defineStore("geometry", {
       delete this.scene.circles[circleId];
     },
 
-    // 根据 id 删除图元 供画布调用
+    // 根据 id 删除图元 供画布调用（含级联清理 relations / composites）
     deleteElementById(targetId: string): DeleteResult {
+      const deletedIds = new Set<string>();
+
       if (this.scene.points[targetId]) {
-        this.deletePointAndDependents(targetId);
-        return { ok: true };
+        for (const id of this.deletePointAndDependents(targetId)) deletedIds.add(id);
+      } else if (this.scene.segments[targetId]) {
+        delete this.scene.segments[targetId];
+        deletedIds.add(targetId);
+      } else if (this.scene.circles[targetId]) {
+        delete this.scene.circles[targetId];
+        deletedIds.add(targetId);
+      } else if (this.scene.relations[targetId]) {
+        // 以后 UI 若允许删除关系，先支持上
+        delete this.scene.relations[targetId];
+        deletedIds.add(targetId);
+      } else if (this.scene.composites[targetId]) {
+        delete this.scene.composites[targetId];
+        deletedIds.add(targetId);
+      } else {
+        return { ok: false, message: "未找到要删除的图元" };
       }
 
-      if (this.scene.segments[targetId]) {
-        this.deleteSegment(targetId);
-        return { ok: true };
-      }
+      // 1) 清理引用已删除 id 的关系（手动关系也不会残留脏引用）
+      this.pruneRelationsByDeletedIds(deletedIds);
 
-      if (this.scene.circles[targetId]) {
-        this.deleteCircle(targetId);
-        return { ok: true };
-      }
+      // 2) 重算确定性关系（FR6 的关系永远和当前 scene 对齐）
+      this.recomputeDeterministicRelations();
 
-      return {
-        ok: false,
-        message: "未找到要删除的图元",
-      };
+      // 3) 修剪 composites（注意：recompute 会替换 relations，顺便把 composite 里失效的 relation child 也干掉）
+      this.pruneCompositesByDeletedIds(deletedIds);
+
+      return { ok: true };
+    },
+
+
+    // 删除后：清理所有引用已删除 id 的 relations
+    pruneRelationsByDeletedIds(deletedIds: Set<string>) {
+      for (const [rid, rel] of Object.entries(this.scene.relations)) {
+        if (rel.entityIds.some((eid) => deletedIds.has(eid))) {
+          delete this.scene.relations[rid];
+        }
+      }
+    },
+
+    // 删除后：修剪 composites.children；为空就删 composite
+    pruneCompositesByDeletedIds(deletedIds: Set<string>) {
+      const exists = (id: string) =>
+        Boolean(
+          this.scene.points[id] ||
+            this.scene.segments[id] ||
+            this.scene.circles[id] ||
+            this.scene.relations[id] ||
+            this.scene.composites[id]
+        );
+
+      for (const [cid, cmp] of Object.entries(this.scene.composites)) {
+        const nextChildren = (cmp.children ?? []).filter(
+          (childId) => !deletedIds.has(childId) && exists(childId)
+        );
+
+        if (nextChildren.length === 0) {
+          delete this.scene.composites[cid];
+        } else if (nextChildren.length !== cmp.children.length) {
+          // 只在发生变化时回写，避免不必要的响应式波动
+          this.scene.composites[cid] = { ...cmp, children: nextChildren };
+        }
+      }
     },
 
     // FR6：根据当前 scene 自动检测确定性关系，刷新 scene.relations

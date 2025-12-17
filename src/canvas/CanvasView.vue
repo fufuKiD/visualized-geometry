@@ -11,7 +11,13 @@
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted, onBeforeUnmount, watchEffect } from "vue";
+import {
+  ref,
+  onMounted,
+  onBeforeUnmount,
+  watchEffect,
+  watch,
+} from "vue";
 import { useGeometryStore } from "@/stores/geometry";
 import { renderScene } from "./renderer/renderScene";
 import {
@@ -36,10 +42,6 @@ const selectionState: SelectionState = {
   hoveredId: undefined,
 };
 
-// 当前工具模式
-type ToolMode = "default" | "segment" | "circle";
-let currentTool: ToolMode = "default";
-
 // 正在被拖拽的点
 let draggingPointId: string | null = null;
 
@@ -48,6 +50,18 @@ let pendingSegmentStartPointId: string | null = null;
 
 // 圆工具的圆心点
 let pendingCircleCenterPointId: string | null = null;
+
+/**
+ * 工具切换时，清空“半成品”的线段/圆心状态
+ * 不管是键盘 1/2/3 还是工具栏按钮，只要 geometry.currentTool 变了就会触发
+ */
+watch(
+  () => geometryStore.currentTool,
+  () => {
+    pendingSegmentStartPointId = null;
+    pendingCircleCenterPointId = null;
+  }
+);
 
 function syncCanvasSize(canvas: HTMLCanvasElement) {
   const dprRaw = window.devicePixelRatio || 1;
@@ -234,28 +248,30 @@ function onPointerDown(evt: PointerEvent) {
   evt.preventDefault();
 
   const screenPos = getCanvasScreenPos(evt, canvas);
+  const tool = geometryStore.currentTool;
 
-  if (currentTool === "segment") {
+  if (tool === "segment") {
     handlePointerDownSegment(screenPos);
     return;
   }
 
-  if (currentTool === "circle") {
+  if (tool === "circle") {
     handlePointerDownCircle(screenPos);
     return;
   }
 
+  // 默认视为“点工具”：选中/拖拽点，空白处创建点
   handlePointerDownDefault(screenPos);
 }
 
-// 移动时 默认模式才支持拖拽 其他工具模式只做悬停高亮
+// 移动时 点工具模式才支持拖拽 其他工具模式只做悬停高亮
 function onPointerMove(evt: PointerEvent) {
   const canvas = canvasRef.value;
   if (!canvas || !ctx) return;
 
   const screenPos = getCanvasScreenPos(evt, canvas);
 
-  if (currentTool === "default" && draggingPointId) {
+  if (geometryStore.currentTool === "point" && draggingPointId) {
     const worldPos = screenToWorld(viewState, screenPos);
     geometryStore.updatePointPosition(draggingPointId, worldPos.x, worldPos.y);
     renderAll();
@@ -276,23 +292,17 @@ function onPointerUp(evt: PointerEvent) {
 // 键盘快捷键切换工具
 function handleKeyDown(evt: KeyboardEvent) {
   if (evt.key === "1") {
-    currentTool = "default";
-    pendingSegmentStartPointId = null;
-    pendingCircleCenterPointId = null;
+    geometryStore.setCurrentTool("point");
     return;
   }
 
   if (evt.key === "2") {
-    currentTool = "segment";
-    pendingSegmentStartPointId = null;
-    pendingCircleCenterPointId = null;
+    geometryStore.setCurrentTool("segment");
     return;
   }
 
   if (evt.key === "3") {
-    currentTool = "circle";
-    pendingSegmentStartPointId = null;
-    pendingCircleCenterPointId = null;
+    geometryStore.setCurrentTool("circle");
     return;
   }
 
@@ -332,3 +342,4 @@ watchEffect(() => {
   renderAll();
 });
 </script>
+
