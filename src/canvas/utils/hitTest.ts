@@ -1,9 +1,9 @@
 // src/canvas/utils/hitTest.ts
 import type { Vec2, ViewState } from "@/canvas/types";
-import type { GeometryScene } from "@/core/geometry/types";
+import type { GeometryScene, Relation } from "@/core/geometry/types";
 import { worldToScreen } from "@/canvas/utils/geom";
 
-export type HitKind = "point" | "segment" | "circle";
+export type HitKind = "point" | "segment" | "circle" | "relation";
 
 export interface HitResult {
   kind: HitKind;
@@ -15,19 +15,55 @@ export interface HitTestOptions {
   pointRadiusPx?: number;
   segmentTolerancePx?: number;
   circleTolerancePx?: number;
+  relationRadiusPx?: number;
 }
 
 // 这些值后续可以通过 UI 调整，这里先给一个经验默认值
 const DEFAULT_POINT_RADIUS = 8;
 const DEFAULT_SEGMENT_TOL = 6;
 const DEFAULT_CIRCLE_TOL = 6;
+const DEFAULT_RELATION_RADIUS = 10;
 
-// 确保点优先，线段优先于圆
+// 点优先，其次 relation（因为有可视化标记），再线段，再圆
 const KIND_WEIGHT: Record<HitKind, number> = {
-  point: 0,   // 点优先
-  segment: 1, // 其次选线段
-  circle: 2,  // 最后选圆
+  point: 0,
+  relation: 1,
+  segment: 2,
+  circle: 3,
 };
+
+function relationAnchorWorld(scene: GeometryScene, rel: Relation): { x: number; y: number } | null {
+  const pts: { x: number; y: number }[] = [];
+
+  for (const eid of rel.entityIds ?? []) {
+    const p = scene.points[eid];
+    if (p) {
+      pts.push({ x: p.x, y: p.y });
+      continue;
+    }
+
+    const seg = scene.segments[eid];
+    if (seg) {
+      const a = scene.points[seg.startPointId];
+      const b = scene.points[seg.endPointId];
+      if (a && b) pts.push({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
+      continue;
+    }
+
+    const c = scene.circles[eid];
+    if (c) {
+      const cc = scene.points[c.centerPointId];
+      if (cc) pts.push({ x: cc.x, y: cc.y });
+      continue;
+    }
+  }
+
+  if (pts.length === 0) return null;
+
+  const x = pts.reduce((s, v) => s + v.x, 0) / pts.length;
+  const y = pts.reduce((s, v) => s + v.y, 0) / pts.length;
+  return { x, y };
+}
 
 export function hitTestScene(
   scene: GeometryScene,
@@ -38,10 +74,26 @@ export function hitTestScene(
   const pointRadius = opts.pointRadiusPx ?? DEFAULT_POINT_RADIUS;
   const segTol = opts.segmentTolerancePx ?? DEFAULT_SEGMENT_TOL;
   const circleTol = opts.circleTolerancePx ?? DEFAULT_CIRCLE_TOL;
+  const relRadius = opts.relationRadiusPx ?? DEFAULT_RELATION_RADIUS;
 
   const hits: HitResult[] = [];
 
-  // 1) 线段命中：计算点到线段的屏幕距离
+  // 1) relation 命中：点到“关系标记锚点”的距离
+  for (const rel of Object.values(scene.relations)) {
+    const anchorW = relationAnchorWorld(scene, rel as any);
+    if (!anchorW) continue;
+
+    const sp = worldToScreen(view, anchorW);
+    const dx = sp.x - screenPos.x;
+    const dy = sp.y - screenPos.y;
+    const dist = Math.hypot(dx, dy);
+
+    if (dist <= relRadius) {
+      hits.push({ kind: "relation", id: (rel as any).id, distancePx: dist });
+    }
+  }
+
+  // 2) 线段命中：计算点到线段的屏幕距离
   for (const seg of Object.values(scene.segments)) {
     const p1 = scene.points[seg.startPointId];
     const p2 = scene.points[seg.endPointId];
@@ -56,7 +108,7 @@ export function hitTestScene(
     }
   }
 
-  // 2) 点命中：直接比较 screen 距离
+  // 3) 点命中：直接比较 screen 距离
   for (const pt of Object.values(scene.points)) {
     const sp = worldToScreen(view, { x: pt.x, y: pt.y });
     const dx = sp.x - screenPos.x;
@@ -67,7 +119,7 @@ export function hitTestScene(
     }
   }
 
-  // 3) 圆命中：只判断圆周（环带），不判断内部填充
+  // 4) 圆命中：只判断圆周（环带），不判断内部填充
   for (const circle of Object.values(scene.circles)) {
     const center = scene.points[circle.centerPointId];
     if (!center) continue;
@@ -88,14 +140,10 @@ export function hitTestScene(
 
   if (hits.length === 0) return null;
 
-  // ✅ 正确版排序：先距离，再 kind 优先级
+  // ✅ 排序：先距离，再 kind 优先级
   hits.sort((a, b) => {
-    if (a.distancePx !== b.distancePx) {
-      return a.distancePx - b.distancePx;
-    }
-    const wa = KIND_WEIGHT[a.kind];
-    const wb = KIND_WEIGHT[b.kind];
-    return wa - wb;
+    if (a.distancePx !== b.distancePx) return a.distancePx - b.distancePx;
+    return KIND_WEIGHT[a.kind] - KIND_WEIGHT[b.kind];
   });
 
   return hits[0];
@@ -112,10 +160,7 @@ function distancePointToSegment(p: Vec2, a: Vec2, b: Vec2): number {
     return Math.hypot(dx, dy);
   }
 
-  let t =
-    ((p.x - a.x) * abx + (p.y - a.y) * aby) /
-    abLen2;
-
+  let t = ((p.x - a.x) * abx + (p.y - a.y) * aby) / abLen2;
   t = Math.max(0, Math.min(1, t));
 
   const projX = a.x + t * abx;

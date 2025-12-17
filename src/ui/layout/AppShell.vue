@@ -72,18 +72,10 @@
             <span class="text-[10px] text-slate-500">FR7.2 / FR8 TODO</span>
           </header>
 
-          <div
-            class="flex-1 overflow-y-auto p-3 space-y-3 text-xs text-slate-300"
-          >
-            <p class="text-slate-400">
-              这里会在 FR7.2 中展示选中图元的属性，在 FR8 中展示 AI 推理结果。
-            </p>
-            <ul class="list-disc list-inside space-y-1 text-slate-400">
-              <li>点 / 线段 / 圆 / 组合图形的属性</li>
-              <li>当前场景中的几何关系列表</li>
-              <li>AI 推理步骤与结论</li>
-            </ul>
+          <div class="flex-1 overflow-y-auto">
+            <PropertiesPanel />
           </div>
+
         </div>
       </aside>
 
@@ -105,18 +97,10 @@
               <span class="text-[10px] text-slate-500">FR7.2 / FR8 TODO</span>
             </header>
 
-            <div
-              class="flex-1 overflow-y-auto p-3 space-y-3 text-xs text-slate-300"
-            >
-              <p class="text-slate-400">
-                这里会在 FR7.2 中展示选中图元的属性，在 FR8 中展示 AI 推理结果。
-              </p>
-              <ul class="list-disc list-inside space-y-1 text-slate-400">
-                <li>点 / 线段 / 圆 / 组合图形的属性</li>
-                <li>当前场景中的几何关系列表</li>
-                <li>AI 推理步骤与结论</li>
-              </ul>
+            <div class="flex-1 overflow-y-auto">
+              <PropertiesPanel />
             </div>
+
           </div>
         </aside>
       </transition>
@@ -129,6 +113,7 @@ import CanvasView from "../../canvas/CanvasView.vue";
 import ModeSwitch from "../../components/ModeSwitch.vue";
 import GeometryToolSelector from "../../components/GeometryToolSelector.vue";
 import { useUiStore } from "../../stores/ui";
+import PropertiesPanel from "../panels/PropertiesPanel.vue";
 
 const ui = useUiStore();
 </script>

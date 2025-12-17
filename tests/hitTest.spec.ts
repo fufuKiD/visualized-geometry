@@ -21,6 +21,8 @@ describe("Canvas hit testing (FR3.3)", () => {
       },
       segments: {},
       circles: {},
+      relations: {},     // ✅ 必须补
+      composites: {},    // ✅ 建议补
     } as any;
 
     const sp = worldToScreen(view, { x: 0, y: 0 });
@@ -45,6 +47,8 @@ describe("Canvas hit testing (FR3.3)", () => {
         },
       },
       circles: {},
+      relations: {},     // ✅ 必须补
+      composites: {},    // ✅ 建议补
     } as any;
 
     // 给线段端点补点
@@ -75,6 +79,8 @@ describe("Canvas hit testing (FR3.3)", () => {
         },
       },
       circles: {},
+      relations: {},     // ✅ 必须补
+      composites: {},    // ✅ 建议补
     } as any;
 
     (scene.points as any).P2 = { id: "P2", type: "point", x: -1, y: 0 };
@@ -103,6 +109,8 @@ describe("Canvas hit testing (FR3.3)", () => {
           radius: 50,
         },
       },
+      relations: {},     // ✅ 必须补
+      composites: {},    // ✅ 建议补
     } as any;
 
     const centerScreen = worldToScreen(view, { x: 0, y: 0 });
@@ -120,6 +128,8 @@ describe("Canvas hit testing (FR3.3)", () => {
       points: {},
       segments: {},
       circles: {},
+      relations: {},     // ✅ 必须补
+      composites: {},    // ✅ 建议补
     } as any;
 
     const click = { x: 10, y: 10 };

@@ -4,6 +4,7 @@ import type { ViewState, SelectionState } from "@/canvas/types";
 import { drawPoint } from "./drawPoint";
 import { drawSegment } from "./drawSegment";
 import { drawCircle } from "./drawCircle";
+import { drawRelation } from "./drawRelation";
 
 export function renderScene(
   ctx: CanvasRenderingContext2D,
@@ -28,5 +29,10 @@ export function renderScene(
 
   for (const pt of Object.values(scene.points)) {
     drawPoint(ctx, pt, view, selection, { radius: 5, showLabel: true });
+  }
+
+  // ✅ 最后绘制 relations，保证标记在最上层
+  for (const rel of Object.values(scene.relations)) {
+    drawRelation(ctx, rel as any, scene, view, selection);
   }
 }

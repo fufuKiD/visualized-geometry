@@ -38,6 +38,11 @@ export interface DeleteResult {
   message?: string;
 }
 
+export interface UpdatePointResult {
+  ok: boolean;
+  message?: string;
+}
+
 // ---- 内部表达式解析结果 ----
 interface ParseResult {
   ok: boolean;
@@ -178,6 +183,8 @@ export const useGeometryStore = defineStore("geometry", {
     nextLabelIndex: 0,
     nextIdCounter: 0,
     currentTool: "point" as GeometryTool, // 默认点工具
+    selectedId: null as string | null,
+    sceneRevision: 0,
   }),
 
   actions: {
@@ -253,7 +260,40 @@ export const useGeometryStore = defineStore("geometry", {
 
       this.scene.points[id] = p;
 
+      // ✅ collinear 依赖点集合
+      this.recomputeDeterministicRelations();
+      
+      this.bumpSceneRevision();
+
       return { ok: true, pointId: id };
+    },
+
+    updatePointFromExpr(pointId: string, xExpr: string, yExpr: string): UpdatePointResult {
+      const p = this.scene.points[pointId];
+      if (!p) return { ok: false, message: "点不存在" };
+
+      const xRes = parseSimpleExpr(xExpr);
+      if (!xRes.ok || xRes.value === undefined) {
+        return { ok: false, message: `x 坐标解析失败：${xRes.message ?? ""}` };
+      }
+
+      const yRes = parseSimpleExpr(yExpr);
+      if (!yRes.ok || yRes.value === undefined) {
+        return { ok: false, message: `y 坐标解析失败：${yRes.message ?? ""}` };
+      }
+
+      p.xExpr = xExpr;
+      p.yExpr = yExpr;
+      p.xEval = makeParsedExpressionFallback(xExpr, xRes.value);
+      p.yEval = makeParsedExpressionFallback(yExpr, yRes.value);
+      p.x = xRes.value;
+      p.y = yRes.value;
+
+      // 离散编辑：建议重算一次确定性关系（FR6）
+      this.recomputeDeterministicRelations();
+      this.bumpSceneRevision();
+
+      return { ok: true };
     },
 
     // FR1.2: 从输入创建线段（这里只是简单做：根据坐标新建两个点 + 一条线段）
@@ -323,10 +363,15 @@ export const useGeometryStore = defineStore("geometry", {
 
       this.scene.segments[id] = segment;
 
+      // ✅ 让 FR6 结果立刻进入 scene.relations
+      this.recomputeDeterministicRelations();
+
+      this.bumpSceneRevision();
+
       return { ok: true, segmentId: id };
     },
 
-        // FR1.3: 从输入创建圆
+    // FR1.3: 从输入创建圆
     addCircleFromInput(
       cxExpr: string,
       cyExpr: string,
@@ -364,6 +409,7 @@ export const useGeometryStore = defineStore("geometry", {
       };
 
       this.scene.circles[id] = circle;
+      this.bumpSceneRevision();
 
       return { ok: true, circleId: id };
     },
@@ -403,6 +449,7 @@ export const useGeometryStore = defineStore("geometry", {
       };
 
       this.scene.circles[id] = circle;
+      this.bumpSceneRevision();
 
       return { ok: true, circleId: id };
     },
@@ -490,6 +537,7 @@ export const useGeometryStore = defineStore("geometry", {
       // 3) 修剪 composites（注意：recompute 会替换 relations，顺便把 composite 里失效的 relation child 也干掉）
       this.pruneCompositesByDeletedIds(deletedIds);
 
+      this.bumpSceneRevision();
       return { ok: true };
     },
 
@@ -566,11 +614,24 @@ export const useGeometryStore = defineStore("geometry", {
       this.scene.relations = relations;
     },
 
+    setSelectedId(id: string | null) {
+      this.selectedId = id;
+    },
+    clearSelection() {
+      this.selectedId = null;
+    },
+
+    bumpSceneRevision() {
+      this.sceneRevision++;
+    },
+
     // 清空整个场景
     clearAll() {
       this.scene = createEmptyScene();
       this.nextIdCounter = 0;
       this.nextLabelIndex = 0;
+      this.selectedId = null;
+      this.bumpSceneRevision();
     },
   },
 });
