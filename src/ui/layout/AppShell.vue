@@ -28,7 +28,7 @@
 
     <!-- 主体区域：左工具栏 + 中间 Canvas + 右属性面板 -->
     <main class="flex-1 flex overflow-hidden">
-      <!-- 左侧工具栏：≥sm 显示 -->
+      <!-- 左侧工具栏 -->
       <aside
         class="hidden sm:flex w-16 sm:w-20 flex-col border-r border-slate-800 bg-slate-900/95"
       >
@@ -44,7 +44,7 @@
         </div>
       </aside>
 
-      <!-- 中间 Canvas 区域 -->
+      <!-- 中间 Canvas -->
       <section class="flex-1 relative bg-slate-900">
         <CanvasView class="w-full h-full" />
 
@@ -56,7 +56,7 @@
         </div>
       </section>
 
-      <!-- 右侧属性面板：≥md 固定显示 -->
+      <!-- 右侧属性 / AI 面板（≥md） -->
       <aside
         class="hidden md:flex w-80 max-w-xs border-l border-slate-800 bg-slate-900/95"
       >
@@ -67,19 +67,21 @@
             <span
               class="font-semibold text-xs tracking-wide uppercase text-slate-400"
             >
-              属性 / 推理
+              {{ ui.mode === "basic" ? "属性" : "AI 推理" }}
             </span>
-            <span class="text-[10px] text-slate-500">FR7.2 / FR8 TODO</span>
+            <span class="text-[10px] text-slate-500">
+              {{ ui.mode === "basic" ? "FR7" : "FR8" }}
+            </span>
           </header>
 
           <div class="flex-1 overflow-y-auto">
-            <PropertiesPanel />
+            <PropertiesPanelBasic v-if="ui.mode === 'basic'" />
+            <PropertiesPanelAI v-else />
           </div>
-
         </div>
       </aside>
 
-      <!-- 小屏：右侧属性面板抽屉 -->
+      <!-- 小屏：右侧抽屉 -->
       <transition name="slide-right">
         <aside
           v-if="ui.isRightPanelOpen"
@@ -92,15 +94,17 @@
               <span
                 class="font-semibold text-xs tracking-wide uppercase text-slate-400"
               >
-                属性 / 推理
+                {{ ui.mode === "basic" ? "属性" : "AI 推理" }}
               </span>
-              <span class="text-[10px] text-slate-500">FR7.2 / FR8 TODO</span>
+              <span class="text-[10px] text-slate-500">
+                {{ ui.mode === "basic" ? "FR7" : "FR8" }}
+              </span>
             </header>
 
             <div class="flex-1 overflow-y-auto">
-              <PropertiesPanel />
+              <PropertiesPanelBasic v-if="ui.mode === 'basic'" />
+              <PropertiesPanelAI v-else />
             </div>
-
           </div>
         </aside>
       </transition>
@@ -113,7 +117,9 @@ import CanvasView from "../../canvas/CanvasView.vue";
 import ModeSwitch from "../../components/ModeSwitch.vue";
 import GeometryToolSelector from "../../components/GeometryToolSelector.vue";
 import { useUiStore } from "../../stores/ui";
-import PropertiesPanel from "../panels/PropertiesPanel.vue";
+
+import PropertiesPanelBasic from "../panels/PropertiesPanelBasic.vue";
+import PropertiesPanelAI from "../panels/PropertiesPanelAI.vue";
 
 const ui = useUiStore();
 </script>

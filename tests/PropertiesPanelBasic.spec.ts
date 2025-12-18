@@ -4,7 +4,7 @@ import { mount } from "@vue/test-utils";
 import { createPinia, setActivePinia } from "pinia";
 import { nextTick } from "vue";
 
-import PropertiesPanel from "@/ui/panels/PropertiesPanel.vue";
+import PropertiesPanel from "@/ui/panels/PropertiesPanelBasic.vue";
 import { useGeometryStore } from "@/stores/geometry";
 
 function mountPanel() {

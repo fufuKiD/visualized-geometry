@@ -262,7 +262,7 @@ vite.config.js                     // 本阶段补齐：test.environment = "jsdo
 ## 9. 命名与文件组织建议
 
 * 建议文件命名：
-  `docs/dev-log/2025-12-17-properties-panel-fr7.2.md`
+  `docs/dev-log/2025-12-18-properties-panel-fr7.2.md`
 
 * 对应任务文档 `tasks-v2.md` 建议更新为：
 

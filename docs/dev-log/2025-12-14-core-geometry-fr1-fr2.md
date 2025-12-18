@@ -365,7 +365,7 @@ export function createComposite(init: CompositeInit): CompositeShape;
 > * ✅ 为 FR2 编写详细开发记录
 > * ⏳ FR3–FR9 的 dev-log 等功能实现后再补
 
-本文件 `dev-log/2025-12-15-core-geometry-fr1-fr2.md` 即为：
+本文件 `dev-log/2025-12-14-core-geometry-fr1-fr2.md` 即为：
 
 * FR1（Point / Segment / Circle / Relation / Composite）完成后的集中开发记录；
 * FR2（表达式解析）完成后的开发记录；
