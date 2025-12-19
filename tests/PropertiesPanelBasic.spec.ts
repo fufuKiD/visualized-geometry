@@ -1,4 +1,4 @@
-// tests/PropertiesPanel.spec.ts
+// tests/PropertiesPanelBasic.spec.ts
 import { describe, it, expect, beforeEach } from "vitest";
 import { mount } from "@vue/test-utils";
 import { createPinia, setActivePinia } from "pinia";
@@ -23,6 +23,16 @@ function findButton(wrapper: any, text: string) {
   const btn = wrapper.findAll("button").find((b: any) => b.text().includes(text));
   if (!btn) throw new Error(`Button not found: ${text}`);
   return btn;
+}
+
+function findEditInputs(wrapper: any) {
+  // ✅ 编辑点的两个输入框（editX/editY）特点：
+  // - type 不是 file
+  // - 没有 placeholder（创建点输入框和 saveName 都有 placeholder）
+  return wrapper
+    .findAll("input")
+    .filter((i: any) => (i.attributes("type") ?? "text") !== "file")
+    .filter((i: any) => !i.attributes("placeholder"));
 }
 
 describe("PropertiesPanel", () => {
@@ -66,24 +76,26 @@ describe("PropertiesPanel", () => {
   it("can edit a selected point; shows error on invalid expression", async () => {
     const { wrapper, store } = mountPanel();
     store.clearAll();
+    await nextTick();
 
     const res = store.addPointFromInput("0", "0");
     expect(res.ok).toBe(true);
     store.setSelectedId(res.pointId!);
     await nextTick();
 
-    // 2 个创建输入框 + 2 个编辑输入框（选中点时出现）
-    const inputs = wrapper.findAll("input");
-    expect(inputs.length).toBeGreaterThanOrEqual(4);
+    // ✅ 不再用 inputs[2]/[3] 这种脆弱索引，而是锁定“无 placeholder 的编辑输入框”
+    const editInputs = findEditInputs(wrapper);
+    expect(editInputs.length).toBeGreaterThanOrEqual(2);
 
-    const editX = inputs[2];
-    const editY = inputs[3];
+    const editX = editInputs[0];
+    const editY = editInputs[1];
 
     await editX.setValue("abc"); // invalid
     await editY.setValue("0");
     await findButton(wrapper, "应用").trigger("click");
     await nextTick();
 
+    // updatePointFromExpr 的错误信息包含 "x 坐标解析失败：..."
     expect(wrapper.text()).toContain("解析失败");
 
     // Fix it and apply

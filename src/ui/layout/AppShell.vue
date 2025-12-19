@@ -113,6 +113,8 @@
 </template>
 
 <script setup lang="ts">
+import { onMounted } from "vue";
+
 import CanvasView from "../../canvas/CanvasView.vue";
 import ModeSwitch from "../../components/ModeSwitch.vue";
 import GeometryToolSelector from "../../components/GeometryToolSelector.vue";
@@ -121,7 +123,19 @@ import { useUiStore } from "../../stores/ui";
 import PropertiesPanelBasic from "../panels/PropertiesPanelBasic.vue";
 import PropertiesPanelAI from "../panels/PropertiesPanelAI.vue";
 
+// ✅ 新增：启动自动恢复
+import { useGeometryStore } from "@/stores/geometry";
+
 const ui = useUiStore();
+const geometry = useGeometryStore();
+
+onMounted(() => {
+  // ✅ 刷新/重开页面：自动恢复 lastOpened 或最新存档
+  const res = geometry.loadLastOpenedOrLatest();
+
+  // 不强制提示，避免打扰；你要排查可以临时打开下面日志
+  // console.log("[VG] auto-restore:", res);
+});
 </script>
 
 <style scoped>

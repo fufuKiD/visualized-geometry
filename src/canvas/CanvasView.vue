@@ -25,14 +25,19 @@ import {
 } from "@/canvas/types";
 import { screenToWorld, panByPixels, zoomAt } from "@/canvas/utils/geom";
 import { hitTestScene } from "@/canvas/utils/hitTest";
+import { useViewStore } from "@/stores/view";
 
 const canvasRef = ref<HTMLCanvasElement | null>(null);
 const geometryStore = useGeometryStore();
+const viewStore = useViewStore();
 
 let ctx: CanvasRenderingContext2D | null = null;
 let ro: ResizeObserver | null = null;
 
 const viewState: ViewState = createDefaultView({ width: 0, height: 0 });
+viewState.center.x = viewStore.center.x;
+viewState.center.y = viewStore.center.y;
+viewState.zoom = viewStore.zoom;
 
 const selectionState: SelectionState = {
   selectedIds: new Set<string>(),
@@ -136,6 +141,8 @@ function applyResizeAnchorIfNeeded(canvas: HTMLCanvasElement) {
   viewState.center.x += resizeAnchor.world.x - worldNow.x;
   viewState.center.y += resizeAnchor.world.y - worldNow.y;
 
+  viewStore.setView(viewState.center, viewState.zoom);
+
   resizeAnchor = null;
 }
 
@@ -165,6 +172,17 @@ watch(
 watch(
   () => geometryStore.sceneRevision,
   () => {
+    if (ctx) renderAll();
+  },
+  { flush: "post" }
+);
+
+watch(
+  () => [viewStore.center.x, viewStore.center.y, viewStore.zoom],
+  () => {
+    viewState.center.x = viewStore.center.x;
+    viewState.center.y = viewStore.center.y;
+    viewState.zoom = viewStore.zoom;
     if (ctx) renderAll();
   },
   { flush: "post" }
@@ -396,6 +414,7 @@ function onPointerMove(evt: PointerEvent) {
     viewState.center.y = next.center.y;
 
     panLastScreen = screenPos;
+    viewStore.setView(viewState.center, viewState.zoom);
     renderAll();
     return; // ✅ 小优化：不 hitTest
   }
@@ -465,6 +484,8 @@ function onWheel(evt: WheelEvent) {
   viewState.zoom = next.zoom;
   viewState.center.x = next.center.x;
   viewState.center.y = next.center.y;
+  
+  viewStore.setView(viewState.center, viewState.zoom);
 
   renderAll();
 }

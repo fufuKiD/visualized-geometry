@@ -25,6 +25,10 @@ import type {
   EntityRef,
 } from "@/ai/contracts";
 
+import { sceneStorage } from "@/storage/sceneStorage";
+import type { SaveIndexEntryV1, PersistedViewStateV1 } from "@/storage/types";
+import { useViewStore } from "@/stores/view";
+
 // ---- 结果类型（让 Toolbar 能拿到 ok / message） ----
 export interface AddPointResult {
   ok: boolean;
@@ -54,6 +58,18 @@ export interface UpdatePointResult {
   message?: string;
 }
 
+export interface StorageResult {
+  ok: boolean;
+  message?: string;
+  id?: string;
+}
+
+export interface ExportJsonResult {
+  ok: boolean;
+  message?: string;
+  json?: string;
+}
+
 // ---- 内部表达式解析结果 ----
 interface ParseResult {
   ok: boolean;
@@ -63,7 +79,10 @@ interface ParseResult {
 
 import type { ParsedExpression } from "@/core/expression/expression";
 
-function makeParsedExpressionFallback(raw: string, value: number): ParsedExpression {
+function makeParsedExpressionFallback(
+  raw: string,
+  value: number
+): ParsedExpression {
   return { raw, value } as unknown as ParsedExpression;
 }
 
@@ -85,7 +104,10 @@ function parseSimpleExpr(raw: string): ParseResult {
     const inner = expr.slice(5, -1);
     const innerResult = parseSimpleExpr(inner);
     if (!innerResult.ok || innerResult.value === undefined) {
-      return { ok: false, message: `sqrt 内部解析失败：${innerResult.message ?? ""}` };
+      return {
+        ok: false,
+        message: `sqrt 内部解析失败：${innerResult.message ?? ""}`,
+      };
     }
     if (innerResult.value < 0) return { ok: false, message: "sqrt 内部必须为非负数" };
     return { ok: true, value: Math.sqrt(innerResult.value) };
@@ -105,9 +127,15 @@ function parseSimpleExpr(raw: string): ParseResult {
 
     let value: number;
     switch (op) {
-      case "+": value = left.value + right.value; break;
-      case "-": value = left.value - right.value; break;
-      case "*": value = left.value * right.value; break;
+      case "+":
+        value = left.value + right.value;
+        break;
+      case "-":
+        value = left.value - right.value;
+        break;
+      case "*":
+        value = left.value * right.value;
+        break;
       case "/":
         if (right.value === 0) return { ok: false, message: "除数不能为 0" };
         value = left.value / right.value;
@@ -144,6 +172,66 @@ function indexToLabel(index: number): string {
   return repeat === 0 ? base : `${base}${repeat + 1}`;
 }
 
+// ✅ FR9.2：记录“上次打开”的 save id（用于刷新自动恢复）
+const LAST_OPENED_KEY = "vg:last_opened_save_id:v1";
+
+function safeSetLastOpened(id: string) {
+  try {
+    localStorage.setItem(LAST_OPENED_KEY, id);
+  } catch {
+    // ignore
+  }
+}
+
+function safeGetLastOpened(): string | null {
+  try {
+    return localStorage.getItem(LAST_OPENED_KEY);
+  } catch {
+    return null;
+  }
+}
+
+function safeClearLastOpened() {
+  try {
+    localStorage.removeItem(LAST_OPENED_KEY);
+  } catch {
+    // ignore
+  }
+}
+
+// ✅ Export JSON 版本
+const VG_EXPORT_V1 = "VG_SCENE_EXPORT_V1";
+
+function coerceNumber(v: any, fallback: number): number {
+  const n = Number(v);
+  return Number.isFinite(n) ? n : fallback;
+}
+
+function deriveCountersFromScene(scene: GeometryScene): { nextIdCounter: number; nextLabelIndex: number } {
+  // 1) nextIdCounter: 从形如 "P_12" / "S_3" / "C_9" 中取最大数字 + 1
+  let max = -1;
+  const scan = (id: string) => {
+    const m = id.match(/_(\d+)$/);
+    if (!m) return;
+    const n = Number(m[1]);
+    if (Number.isFinite(n)) max = Math.max(max, n);
+  };
+
+  Object.keys(scene.points).forEach(scan);
+  Object.keys(scene.segments).forEach(scan);
+  Object.keys(scene.circles).forEach(scan);
+  Object.keys(scene.relations).forEach(scan);
+  Object.keys(scene.composites).forEach(scan);
+
+  // 2) nextLabelIndex: 点的数量（近似即可）
+  const labelCount = Object.keys(scene.points).length;
+
+  return {
+    nextIdCounter: max >= 0 ? max + 1 : 0,
+    nextLabelIndex: labelCount,
+  };
+}
+
 // ---- 工具类型：点 / 线段 / 圆 ----
 export type GeometryTool = "point" | "segment" | "circle";
 
@@ -155,6 +243,9 @@ export const useGeometryStore = defineStore("geometry", {
     currentTool: "point" as GeometryTool,
     selectedId: null as string | null,
     sceneRevision: 0,
+
+    // ✅ FR9.2：给 UI 用的 lastOpened（不强依赖，但有用）
+    lastOpenedId: safeGetLastOpened() as string | null,
 
     // ✅ FR8 state
     aiStatus: "idle" as "idle" | "pending" | "success" | "error",
@@ -226,7 +317,11 @@ export const useGeometryStore = defineStore("geometry", {
       return { ok: true, pointId: id };
     },
 
-    updatePointFromExpr(pointId: string, xExpr: string, yExpr: string): UpdatePointResult {
+    updatePointFromExpr(
+      pointId: string,
+      xExpr: string,
+      yExpr: string
+    ): UpdatePointResult {
       const p = this.scene.points[pointId];
       if (!p) return { ok: false, message: "点不存在" };
 
@@ -252,7 +347,12 @@ export const useGeometryStore = defineStore("geometry", {
       return { ok: true };
     },
 
-    addLineFromInput(x1: string, y1: string, x2: string, y2: string): AddLineResult {
+    addLineFromInput(
+      x1: string,
+      y1: string,
+      x2: string,
+      y2: string
+    ): AddLineResult {
       const p1Res = this.addPointFromInput(x1, y1);
       if (!p1Res.ok || !p1Res.pointId) {
         return { ok: false, message: p1Res.message ?? "起点创建失败" };
@@ -278,7 +378,10 @@ export const useGeometryStore = defineStore("geometry", {
       return { ok: true, segmentId: id };
     },
 
-    addSegmentBetweenPoints(startPointId: string, endPointId: string): AddLineResult {
+    addSegmentBetweenPoints(
+      startPointId: string,
+      endPointId: string
+    ): AddLineResult {
       if (startPointId === endPointId) {
         return { ok: false, message: "起点和终点不能是同一个点" };
       }
@@ -307,7 +410,11 @@ export const useGeometryStore = defineStore("geometry", {
       return { ok: true, segmentId: id };
     },
 
-    addCircleFromInput(cxExpr: string, cyExpr: string, rExpr: string): AddCircleResult {
+    addCircleFromInput(
+      cxExpr: string,
+      cyExpr: string,
+      rExpr: string
+    ): AddCircleResult {
       const centerRes = this.addPointFromInput(cxExpr, cyExpr);
       if (!centerRes.ok || !centerRes.pointId) {
         return { ok: false, message: centerRes.message ?? "圆心创建失败" };
@@ -335,7 +442,10 @@ export const useGeometryStore = defineStore("geometry", {
       return { ok: true, circleId: id };
     },
 
-    addCircleFromPoints(centerPointId: string, radiusPointId: string): AddCircleResult {
+    addCircleFromPoints(
+      centerPointId: string,
+      radiusPointId: string
+    ): AddCircleResult {
       if (centerPointId === radiusPointId) {
         return { ok: false, message: "圆心和圆上点不能是同一个点" };
       }
@@ -461,7 +571,7 @@ export const useGeometryStore = defineStore("geometry", {
 
         if (nextChildren.length === 0) {
           delete this.scene.composites[cid];
-        } else if (nextChildren.length !== cmp.children.length) {
+        } else if (nextChildren.length !== (cmp.children ?? []).length) {
           this.scene.composites[cid] = { ...cmp, children: nextChildren };
         }
       }
@@ -501,6 +611,9 @@ export const useGeometryStore = defineStore("geometry", {
       }
 
       this.scene.relations = { ...keep, ...deterministic };
+      
+      // ⭐⭐⭐ 关键修复：确保 Canvas 感知关系层变化
+      this.bumpSceneRevision();
     },
 
     setSelectedId(id: string | null) {
@@ -512,6 +625,124 @@ export const useGeometryStore = defineStore("geometry", {
 
     bumpSceneRevision() {
       this.sceneRevision++;
+    },
+
+    listLocalSaves(): SaveIndexEntryV1[] {
+      return sceneStorage.list();
+    },
+
+    saveToLocal(name?: string): StorageResult {
+      try {
+        const viewStore = useViewStore();
+
+        const payload = {
+          scene: this.scene,
+          view: {
+            center: { ...viewStore.center },
+            zoom: viewStore.zoom,
+          } as PersistedViewStateV1,
+          ui: {
+            nextIdCounter: this.nextIdCounter,
+            nextLabelIndex: this.nextLabelIndex,
+            currentTool: this.currentTool,
+            selectedId: this.selectedId,
+          },
+        };
+
+        const rec = sceneStorage.put({ name, payload });
+
+        // ✅ 记录“上次打开/保存”
+        safeSetLastOpened(rec.id);
+        this.lastOpenedId = rec.id;
+
+        return { ok: true, id: rec.id };
+      } catch (e: any) {
+        return { ok: false, message: e?.message ?? String(e) };
+      }
+    },
+
+    loadFromLocal(id: string): StorageResult {
+      const rec = sceneStorage.get(id);
+      if (!rec) return { ok: false, message: "未找到该保存记录（可能已被删除或损坏）" };
+
+      // 1) scene
+      this.scene = rec.payload.scene;
+
+      // 2) ui（兼容旧记录缺失）
+      const ui = rec.payload.ui;
+      if (ui) {
+        this.nextIdCounter = ui.nextIdCounter ?? 0;
+        this.nextLabelIndex = ui.nextLabelIndex ?? 0;
+        this.currentTool = (ui.currentTool as any) ?? "point";
+        this.selectedId = ui.selectedId ?? null;
+      } else {
+        // 尝试从 scene 推导计数器，避免后续新建 id/label 冲突
+        const derived = deriveCountersFromScene(this.scene);
+        this.nextIdCounter = derived.nextIdCounter;
+        this.nextLabelIndex = derived.nextLabelIndex;
+        this.selectedId = null;
+      }
+
+      // 3) 安全清 AI（避免旧 aiResult/scene 不一致）
+      this.aiStatus = "idle";
+      this.aiResult = null;
+      this.aiError = null;
+
+      // 4) deterministic 刷新（保留 manual/ai）
+      this.recomputeDeterministicRelations();
+
+      // 5) view（如果有）
+      const view = rec.payload.view;
+      if (view) {
+        const viewStore = useViewStore();
+        viewStore.setView(view.center, view.zoom);
+      }
+
+      // ✅ 记录“上次打开”
+      safeSetLastOpened(id);
+      this.lastOpenedId = id;
+
+      this.bumpSceneRevision();
+      return { ok: true };
+    },
+
+    // ✅ FR9.2：启动时自动恢复（优先 lastOpened，否则最新一条）
+    loadLastOpenedOrLatest(): StorageResult {
+      const last = safeGetLastOpened();
+      if (last) {
+        const r = this.loadFromLocal(last);
+        if (r.ok) return r;
+        safeClearLastOpened();
+        this.lastOpenedId = null;
+      }
+
+      const list = this.listLocalSaves();
+      if (list.length > 0) {
+        const sorted = [...list].sort((a, b) => {
+          const ta = Date.parse(a.updatedAt as any);
+          const tb = Date.parse(b.updatedAt as any);
+          if (!Number.isFinite(ta) || !Number.isFinite(tb)) return 0;
+          return tb - ta;
+        });
+        return this.loadFromLocal(sorted[0].id);
+      }
+
+      return { ok: false, message: "暂无可恢复的存档" };
+    },
+
+    deleteLocalSave(id: string): StorageResult {
+      try {
+        sceneStorage.delete(id);
+
+        if (safeGetLastOpened() === id) {
+          safeClearLastOpened();
+          this.lastOpenedId = null;
+        }
+
+        return { ok: true };
+      } catch (e: any) {
+        return { ok: false, message: e?.message ?? String(e) };
+      }
     },
 
     clearAll() {
@@ -526,6 +757,90 @@ export const useGeometryStore = defineStore("geometry", {
       this.aiError = null;
 
       this.bumpSceneRevision();
+    },
+
+    // ----------------------------
+    // ✅ FR9.3：导出 / 导入 JSON（分享/备份）
+    // ----------------------------
+    exportToJson(pretty = true): ExportJsonResult {
+      try {
+        const viewStore = useViewStore();
+
+        const payload = {
+          version: VG_EXPORT_V1,
+          exportedAt: new Date().toISOString(),
+          scene: this.scene,
+          view: {
+            center: { ...viewStore.center },
+            zoom: viewStore.zoom,
+          },
+          ui: {
+            nextIdCounter: this.nextIdCounter,
+            nextLabelIndex: this.nextLabelIndex,
+            currentTool: this.currentTool,
+            selectedId: this.selectedId,
+          },
+        };
+
+        const json = JSON.stringify(payload, null, pretty ? 2 : 0);
+        return { ok: true, json };
+      } catch (e: any) {
+        return { ok: false, message: e?.message ?? String(e) };
+      }
+    },
+
+    importFromJson(jsonText: string): StorageResult {
+      try {
+        const obj = JSON.parse(jsonText);
+
+        // 兼容：只要有 scene 就尽量导入
+        const scene: GeometryScene | undefined = obj?.scene;
+        if (!scene || typeof scene !== "object") {
+          return { ok: false, message: "导入失败：JSON 中缺少 scene" };
+        }
+
+        this.scene = scene;
+
+        // ui
+        const ui = obj?.ui;
+        if (ui) {
+          this.nextIdCounter = coerceNumber(ui.nextIdCounter, 0);
+          this.nextLabelIndex = coerceNumber(ui.nextLabelIndex, 0);
+          this.currentTool = (ui.currentTool as any) ?? "point";
+          this.selectedId = ui.selectedId ?? null;
+        } else {
+          const derived = deriveCountersFromScene(this.scene);
+          this.nextIdCounter = derived.nextIdCounter;
+          this.nextLabelIndex = derived.nextLabelIndex;
+          this.selectedId = null;
+        }
+
+        // 清 AI
+        this.aiStatus = "idle";
+        this.aiResult = null;
+        this.aiError = null;
+
+        // deterministic 刷新（保留 manual/ai）
+        this.recomputeDeterministicRelations();
+
+        // view
+        const view = obj?.view;
+        if (view) {
+          const viewStore = useViewStore();
+          viewStore.setView(
+            {
+              x: coerceNumber(view?.center?.x, 0),
+              y: coerceNumber(view?.center?.y, 0),
+            },
+            coerceNumber(view?.zoom, 1)
+          );
+        }
+
+        this.bumpSceneRevision();
+        return { ok: true };
+      } catch (e: any) {
+        return { ok: false, message: e?.message ?? "导入失败：JSON 解析错误" };
+      }
     },
 
     // ----------------------------
@@ -548,7 +863,6 @@ export const useGeometryStore = defineStore("geometry", {
           question,
         };
 
-        // 先 mock 跑通 FR8 主链路（后续可换 runReasoningViaApi）
         this.aiResult = await runReasoningMock(req);
         this.aiStatus = "success";
       } catch (e: any) {

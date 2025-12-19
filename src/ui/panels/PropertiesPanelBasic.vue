@@ -66,6 +66,131 @@
       </div>
     </div>
 
+    <!-- ✅ FR9：Saves（本地保存/加载 + 导入/导出） -->
+    <div class="mt-3 rounded border border-slate-700 bg-slate-900/40 p-2 space-y-2">
+      <div class="flex items-center justify-between">
+        <div class="text-sm font-semibold">Saves</div>
+        <button
+          class="text-xs px-2 py-1 rounded border border-slate-700 text-slate-300 hover:bg-slate-800/40"
+          type="button"
+          @click="refreshSaves"
+        >
+          刷新
+        </button>
+      </div>
+
+      <label class="block">
+        <div class="text-[11px] text-slate-400 mb-1">名称</div>
+        <input
+          v-model="saveName"
+          class="w-full rounded border border-slate-700 bg-slate-950/40 px-2 py-1 text-sm text-slate-100 outline-none focus:border-sky-500/70"
+          placeholder="Scene name..."
+          @keydown.enter.prevent="onSave"
+        />
+      </label>
+
+      <div class="flex items-center gap-2 flex-wrap">
+        <button
+          class="text-xs px-2 py-1 rounded border border-slate-600 hover:border-sky-500/70 hover:bg-slate-800/60 disabled:opacity-50"
+          type="button"
+          @click="onSave"
+          :disabled="isSaving"
+        >
+          保存
+        </button>
+
+        <button
+          class="text-xs px-2 py-1 rounded border border-slate-700 text-slate-300 hover:bg-slate-800/40"
+          type="button"
+          @click="onNewScene"
+        >
+          新建空白
+        </button>
+
+        <button
+          class="text-xs px-2 py-1 rounded border border-slate-700 text-slate-300 hover:bg-slate-800/40"
+          type="button"
+          @click="onExportJson"
+        >
+          导出 JSON
+        </button>
+
+        <button
+          class="text-xs px-2 py-1 rounded border border-slate-700 text-slate-300 hover:bg-slate-800/40"
+          type="button"
+          @click="pickImport"
+        >
+          导入 JSON
+        </button>
+
+        <input
+          ref="importInputRef"
+          type="file"
+          accept="application/json,.json"
+          class="hidden"
+          @change="onImportFile"
+        />
+      </div>
+
+      <div
+        v-if="saveMsg"
+        class="text-xs"
+        :class="saveMsgOk ? 'text-emerald-300' : 'text-rose-300'"
+      >
+        {{ saveMsg }}
+      </div>
+
+      <div class="pt-2 border-t border-slate-800/70">
+        <div v-if="saves.length === 0" class="text-sm text-slate-400">暂无保存</div>
+
+        <div v-else class="space-y-2">
+          <div
+            v-for="s in saves"
+            :key="s.id"
+            class="rounded border border-slate-800/70 bg-slate-950/30 px-2 py-2"
+          >
+            <div class="flex items-center justify-between gap-2">
+              <div class="min-w-0">
+                <div class="text-sm text-slate-100 truncate">
+                  {{ s.name }}
+                  <span
+                    v-if="geometry.lastOpenedId === s.id"
+                    class="ml-2 text-[10px] text-sky-300"
+                    >● 当前</span
+                  >
+                </div>
+                <div class="text-[11px] text-slate-400 font-mono truncate">
+                  {{ s.id }} · {{ s.updatedAt }}
+                </div>
+              </div>
+
+              <div class="flex items-center gap-2 shrink-0">
+                <button
+                  class="text-xs px-2 py-1 rounded border border-slate-700 hover:bg-slate-800/50"
+                  type="button"
+                  @click="onLoad(s.id)"
+                >
+                  加载
+                </button>
+
+                <button
+                  class="text-xs px-2 py-1 rounded border border-slate-700 text-rose-200 hover:bg-rose-900/20"
+                  type="button"
+                  @click="onDeleteSave(s.id)"
+                >
+                  删除
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="text-[11px] text-slate-500">
+        提示：导入后如果想“刷新还能恢复”，记得点一次“保存”生成存档。
+      </div>
+    </div>
+
     <!-- 选中对象详情 -->
     <div v-if="selectedId" class="mt-3 space-y-3">
       <div class="rounded border border-slate-700 bg-slate-900/40 p-2">
@@ -174,7 +299,7 @@
         <div class="text-sm font-mono">{{ fmt(area) }}</div>
       </div>
 
-      <!-- 关系 -->
+      <!-- ✅ 关系（从旧版恢复） -->
       <div
         v-else-if="kind === 'relation'"
         class="rounded border border-slate-700 bg-slate-900/40 p-2 space-y-2"
@@ -200,7 +325,7 @@
         </div>
       </div>
 
-      <!-- 组合图形 -->
+      <!-- ✅ 组合图形（从旧版恢复） -->
       <div
         v-else-if="kind === 'composite'"
         class="rounded border border-slate-700 bg-slate-900/40 p-2 space-y-2"
@@ -228,7 +353,7 @@
         当前选中对象类型暂未支持展示。
       </div>
 
-      <!-- 相关关系（FR7.2：关系列表） -->
+      <!-- ✅ 相关关系（FR7.2：从旧版恢复；保留你新功能不动） -->
       <div class="rounded border border-slate-700 bg-slate-900/40 p-2 space-y-2">
         <div class="text-sm font-semibold">相关关系</div>
 
@@ -262,8 +387,9 @@
 </template>
 
 <script setup lang="ts">
-import { computed, watch, ref } from "vue";
+import { computed, watch, ref, onMounted } from "vue";
 import { useGeometryStore } from "@/stores/geometry";
+import type { SaveIndexEntryV1 } from "@/storage/types";
 
 const geometry = useGeometryStore();
 const selectedId = computed(() => geometry.selectedId);
@@ -277,11 +403,13 @@ const segment = computed(() =>
 const circle = computed(() =>
   selectedId.value ? geometry.scene.circles[selectedId.value] : undefined
 );
+
 const relation = computed(() =>
-  selectedId.value ? geometry.scene.relations[selectedId.value] : undefined
+  selectedId.value ? geometry.scene.relations?.[selectedId.value] : undefined
 );
+
 const composite = computed(() =>
-  selectedId.value ? geometry.scene.composites[selectedId.value] : undefined
+  selectedId.value ? geometry.scene.composites?.[selectedId.value] : undefined
 );
 
 const kind = computed(() => {
@@ -322,12 +450,12 @@ const area = computed(() =>
   circle.value ? Math.PI * circle.value.radius * circle.value.radius : NaN
 );
 
-/** FR7.2：相关关系列表 */
+/** ✅ FR7.2：相关关系列表（从旧版恢复） */
 const relatedRelations = computed(() => {
   const id = selectedId.value;
   if (!id) return [];
-  return Object.values(geometry.scene.relations).filter((r) =>
-    r.entityIds.includes(id)
+  return Object.values(geometry.scene.relations ?? {}).filter((r: any) =>
+    (r?.entityIds ?? []).includes(id)
   );
 });
 
@@ -339,8 +467,8 @@ const exists = computed(() => {
     geometry.scene.points[id] ||
       geometry.scene.segments[id] ||
       geometry.scene.circles[id] ||
-      geometry.scene.relations[id] ||
-      geometry.scene.composites[id]
+      geometry.scene.relations?.[id] ||
+      geometry.scene.composites?.[id]
   );
 });
 
@@ -356,6 +484,62 @@ watch(
 const newX = ref("0");
 const newY = ref("0");
 const createError = ref<string | null>(null);
+
+/** FR9 Saves state */
+const saveName = ref("");
+const saves = ref<SaveIndexEntryV1[]>([]);
+const isSaving = ref(false);
+const saveMsg = ref<string | null>(null);
+const saveMsgOk = ref(true);
+
+/** 导入 */
+const importInputRef = ref<HTMLInputElement | null>(null);
+
+function refreshSaves() {
+  saves.value = geometry.listLocalSaves();
+}
+
+onMounted(() => {
+  refreshSaves();
+});
+
+async function onSave() {
+  saveMsg.value = null;
+  isSaving.value = true;
+
+  try {
+    const res = geometry.saveToLocal(saveName.value || undefined);
+    saveMsgOk.value = res.ok;
+    saveMsg.value = res.ok ? `已保存（${res.id}）` : (res.message ?? "保存失败");
+    refreshSaves();
+  } finally {
+    isSaving.value = false;
+  }
+}
+
+function onLoad(id: string) {
+  saveMsg.value = null;
+
+  const res = geometry.loadFromLocal(id);
+  saveMsgOk.value = res.ok;
+  saveMsg.value = res.ok ? "已加载" : (res.message ?? "加载失败");
+  refreshSaves();
+}
+
+function onDeleteSave(id: string) {
+  saveMsg.value = null;
+
+  const res = geometry.deleteLocalSave(id);
+  saveMsgOk.value = res.ok;
+  saveMsg.value = res.ok ? "已删除" : (res.message ?? "删除失败");
+  refreshSaves();
+}
+
+function onNewScene() {
+  geometry.clearAll();
+  saveMsgOk.value = true;
+  saveMsg.value = "已新建空白场景";
+}
 
 function resetCreateForm() {
   newX.value = "0";
@@ -378,12 +562,9 @@ function createPoint() {
 const editX = ref("");
 const editY = ref("");
 const editError = ref<string | null>(null);
-
-// ✅ 关键：避免拖拽时覆盖用户正在输入的内容
 const isEditDirty = ref(false);
 const isEditFocused = ref(false);
 
-// 选中点变化时：把编辑框同步成当前点表达式
 watch(
   () => selectedId.value,
   () => {
@@ -402,7 +583,6 @@ watch(
   { immediate: true }
 );
 
-// ✅ 点表达式变化（拖拽会改 xExpr/yExpr）时，若用户没在编辑，就自动同步输入框
 watch(
   () => [point.value?.xExpr, point.value?.yExpr],
   () => {
@@ -432,7 +612,6 @@ function applyPointEdit() {
     return;
   }
 
-  // ✅ 应用成功后，认为表单与模型一致
   isEditDirty.value = false;
 }
 
@@ -442,10 +621,74 @@ function fmt(v: number | undefined) {
   return v.toFixed(3);
 }
 
+/** ✅ 旧版功能：点击跳转选中 */
 function select(id: string) {
   geometry.setSelectedId(id);
 }
 
+function onDelete() {
+  if (!selectedId.value) return;
+  geometry.deleteElementById(selectedId.value);
+  geometry.clearSelection();
+}
+
+/** 导出 JSON */
+function onExportJson() {
+  saveMsg.value = null;
+
+  const res = geometry.exportToJson(true);
+  if (!res.ok || !res.json) {
+    saveMsgOk.value = false;
+    saveMsg.value = res.message ?? "导出失败";
+    return;
+  }
+
+  const now = new Date();
+  const pad = (n: number) => String(n).padStart(2, "0");
+  const filename = `vg-scene-${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}.json`;
+
+  const blob = new Blob([res.json], { type: "application/json" });
+  const url = URL.createObjectURL(blob);
+
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+
+  URL.revokeObjectURL(url);
+
+  saveMsgOk.value = true;
+  saveMsg.value = `已导出：${filename}`;
+}
+
+/** 导入 JSON */
+function pickImport() {
+  importInputRef.value?.click();
+}
+
+async function onImportFile(evt: Event) {
+  const input = evt.target as HTMLInputElement;
+  const file = input.files?.[0];
+  input.value = ""; // 允许重复选择同一个文件
+
+  if (!file) return;
+
+  saveMsg.value = null;
+
+  try {
+    const text = await file.text();
+    const res = geometry.importFromJson(text);
+    saveMsgOk.value = res.ok;
+    saveMsg.value = res.ok ? "已导入（建议再点一次保存生成存档）" : (res.message ?? "导入失败");
+  } catch (e: any) {
+    saveMsgOk.value = false;
+    saveMsg.value = e?.message ?? "导入失败";
+  }
+}
+
+/** ✅ 旧版功能：关系符号/名称 + label 拼接（完全沿用你旧版） */
 function relSymbol(rt: string | undefined) {
   switch (rt) {
     case "parallel": return "∥";
@@ -486,22 +729,16 @@ function primitiveLabel(id: string): string {
     return c.label ?? `Circle(${centerLabel})`;
   }
 
-  const r = geometry.scene.relations[id];
+  const r = geometry.scene.relations?.[id];
   if (r) return `${relSymbol(r.relationType)} ${relName(r.relationType)}`;
 
-  const cmp = geometry.scene.composites[id];
+  const cmp = geometry.scene.composites?.[id];
   if (cmp) return cmp.label ?? (cmp.templateKey ? `Composite(${cmp.templateKey})` : `Composite(${id})`);
 
   return id;
 }
 
 function relationEntitiesText(rel: { entityIds: string[] }) {
-  return rel.entityIds.map(primitiveLabel).join(" , ");
-}
-
-function onDelete() {
-  if (!selectedId.value) return;
-  geometry.deleteElementById(selectedId.value);
-  geometry.clearSelection();
+  return (rel.entityIds ?? []).map(primitiveLabel).join(" , ");
 }
 </script>
