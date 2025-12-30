@@ -23,6 +23,7 @@ import {
   ReasonerApiError,
   runReasoningWithFallback,
 } from "@/ai/reasoner";
+import { createComposite } from "@/core/geometry/composite";
 import type {
   ReasoningRequestV1,
   ReasoningResultV1,
@@ -843,6 +844,76 @@ export const useGeometryStore = defineStore("geometry", {
     // ----------------------------
     // ✅ FR8 actions
     // ----------------------------
+    createCompositeFromTemplate(templateKey: "right_triangle" | "rectangle"): StorageResult {
+      try {
+        const format = (n: number) => n.toFixed(3);
+
+        const template = templateKey === "rectangle"
+          ? {
+              points: [
+                { x: -2, y: -1 },
+                { x: 2, y: -1 },
+                { x: 2, y: 1 },
+                { x: -2, y: 1 },
+              ],
+              edges: [
+                [0, 1],
+                [1, 2],
+                [2, 3],
+                [3, 0],
+              ],
+              label: "矩形模板",
+            }
+          : {
+              points: [
+                { x: -2, y: 0 },
+                { x: 2, y: 0 },
+                { x: 0, y: 2.5 },
+              ],
+              edges: [
+                [0, 1],
+                [1, 2],
+                [2, 0],
+              ],
+              label: "三角形模板",
+            };
+
+        const pointIds: string[] = [];
+        for (const p of template.points) {
+          const res = this.addPointFromInput(format(p.x), format(p.y));
+          if (!res.ok || !res.pointId) throw new Error(res.message ?? "点创建失败");
+          pointIds.push(res.pointId);
+        }
+
+        const segmentIds: string[] = [];
+        for (const [aIdx, bIdx] of template.edges) {
+          const pa = pointIds[aIdx];
+          const pb = pointIds[bIdx];
+          const segRes = this.addSegmentBetweenPoints(pa, pb);
+          if (!segRes.ok || !segRes.segmentId) throw new Error(segRes.message ?? "线段创建失败");
+          segmentIds.push(segRes.segmentId);
+        }
+
+        const composite = createComposite({
+          children: segmentIds,
+          templateKey,
+        });
+
+        this.scene.composites[composite.id] = composite;
+        this.selectedId = composite.id;
+        this.recomputeDeterministicRelations();
+        this.bumpSceneRevision();
+
+        return {
+          ok: true,
+          id: composite.id,
+          message: `已创建${template.label}`,
+        };
+      } catch (e: any) {
+        return { ok: false, message: e?.message ?? "创建组合图形失败" };
+      }
+    },
+
     appendSampleSceneForAI(): StorageResult {
       try {
         const pA = this.addPointFromInput("-2", "0");

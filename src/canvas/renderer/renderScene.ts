@@ -5,6 +5,7 @@ import { drawPoint } from "./drawPoint";
 import { drawSegment } from "./drawSegment";
 import { drawCircle } from "./drawCircle";
 import { drawRelation } from "./drawRelation";
+import { drawComposite } from "./drawComposite";
 
 export function renderScene(
   ctx: CanvasRenderingContext2D,
@@ -18,6 +19,10 @@ export function renderScene(
   ctx.fillStyle = "#ffffff";
   ctx.fillRect(0, 0, view.viewport.width, view.viewport.height);
   ctx.restore();
+
+  for (const cmp of Object.values(scene.composites)) {
+    drawComposite(ctx, cmp, scene, view, selection);
+  }
 
   for (const c of Object.values(scene.circles)) {
     drawCircle(ctx, c, scene, view, selection);

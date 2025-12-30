@@ -1,6 +1,8 @@
 // tests/composite.spec.ts
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, beforeEach } from 'vitest';
 import { createComposite } from '../src/core/geometry/composite';
+import { setActivePinia, createPinia } from 'pinia';
+import { useGeometryStore } from '@/stores/geometry';
 
 describe('Composite Shape (FR1.4)', () => {
   it('creates composite shape with children and optional templateKey', () => {
@@ -40,5 +42,36 @@ describe('Composite Shape (FR1.4)', () => {
     expect(() => createComposite({})).toThrowError(
       '组合图形的子实体列表不能为空。',
     );
+  });
+
+  describe('组合模板创建（store）', () => {
+    beforeEach(() => {
+      setActivePinia(createPinia());
+    });
+
+    it('创建三角形模板', () => {
+      const store = useGeometryStore();
+      const res = store.createCompositeFromTemplate('right_triangle');
+      expect(res.ok).toBe(true);
+      expect(res.id).toBeDefined();
+
+      const cmp = store.scene.composites[res.id as string];
+      expect(cmp).toBeDefined();
+      expect(cmp.templateKey).toBe('right_triangle');
+      expect(cmp.children.length).toBe(3);
+      expect(Object.keys(store.scene.points).length).toBe(3);
+      expect(Object.keys(store.scene.segments).length).toBe(3);
+    });
+
+    it('创建矩形模板', () => {
+      const store = useGeometryStore();
+      const res = store.createCompositeFromTemplate('rectangle');
+      expect(res.ok).toBe(true);
+      const cmp = store.scene.composites[res.id as string];
+      expect(cmp.templateKey).toBe('rectangle');
+      expect(cmp.children.length).toBe(4);
+      expect(Object.keys(store.scene.points).length).toBe(4);
+      expect(Object.keys(store.scene.segments).length).toBe(4);
+    });
   });
 });

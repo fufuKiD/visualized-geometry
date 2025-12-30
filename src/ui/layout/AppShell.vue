@@ -38,9 +38,24 @@
         <div class="flex-1 flex flex-col items-center py-3">
           <GeometryToolSelector orientation="vertical" />
         </div>
-
-        <div class="px-3 pb-3 text-[11px] text-slate-500">
-          组合图形（后续 FR）
+        <div class="px-3 pb-3 text-[11px] text-slate-300 space-y-2 w-full">
+          <div class="text-xs font-semibold text-slate-200">组合模板</div>
+          <div class="flex flex-col gap-2">
+            <button
+              type="button"
+              class="w-full rounded-md border border-slate-700 px-2 py-1 text-[11px] text-slate-200 hover:bg-slate-800/60"
+              @click="createTemplate('right_triangle')"
+            >
+              三角形模板
+            </button>
+            <button
+              type="button"
+              class="w-full rounded-md border border-slate-700 px-2 py-1 text-[11px] text-slate-200 hover:bg-slate-800/60"
+              @click="createTemplate('rectangle')"
+            >
+              矩形模板
+            </button>
+          </div>
         </div>
       </aside>
 
@@ -53,6 +68,23 @@
           class="sm:hidden fixed inset-x-0 bottom-0 border-t border-slate-800 bg-slate-900/95"
         >
           <GeometryToolSelector orientation="horizontal" />
+
+          <div class="px-3 py-2 grid grid-cols-2 gap-2 text-[11px]">
+            <button
+              type="button"
+              class="rounded-md border border-slate-700 px-2 py-1 text-slate-200 hover:bg-slate-800/60"
+              @click="createTemplate('right_triangle')"
+            >
+              三角形模板
+            </button>
+            <button
+              type="button"
+              class="rounded-md border border-slate-700 px-2 py-1 text-slate-200 hover:bg-slate-800/60"
+              @click="createTemplate('rectangle')"
+            >
+              矩形模板
+            </button>
+          </div>
         </div>
       </section>
 
@@ -136,6 +168,10 @@ onMounted(() => {
   // 不强制提示，避免打扰；你要排查可以临时打开下面日志
   // console.log("[VG] auto-restore:", res);
 });
+
+function createTemplate(templateKey: "right_triangle" | "rectangle") {
+  geometry.createCompositeFromTemplate(templateKey);
+}
 </script>
 
 <style scoped>
