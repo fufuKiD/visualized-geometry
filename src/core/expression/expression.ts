@@ -1,5 +1,7 @@
 // src/core/expression/expression.ts
 
+import { create, all, type MathNode } from "mathjs";
+
 export type EvalContext = Record<string, number>;
 
 export class ExpressionError extends Error {
@@ -7,7 +9,7 @@ export class ExpressionError extends Error {
 
   constructor(message: string, expression: string) {
     super(message);
-    this.name = 'ExpressionError';
+    this.name = "ExpressionError";
     this.expression = expression;
   }
 }
@@ -16,147 +18,148 @@ export class ExpressionError extends Error {
  * 解析后的表达式包装类型
  */
 export interface ParsedExpression {
-  /** 原始表达式字符串 */
   readonly source: string;
-  /** 传入变量上下文，返回数值 */
   evaluate(context?: EvalContext): number;
 }
 
-/**
- * 基本安全检查：
- * - 不允许空表达式
- * - 只允许数字/字母/运算符/括号/下划线/空白/逗号/点
- * - 禁止明显危险标识符（alert/eval/window/document/globalThis 等）
- */
-function validateExpression(expr: string): void {
+const math = create(all, {});
+
+const ALLOWED_FUNCTIONS = new Set([
+  "sqrt",
+  "sin",
+  "cos",
+  "tan",
+  "abs",
+  "max",
+  "min",
+  "pow",
+  "log",
+  "exp",
+  "floor",
+  "ceil",
+  "round",
+]);
+
+const FORBIDDEN_SYMBOLS = new Set([
+  "alert",
+  "eval",
+  "Function",
+  "constructor",
+  "window",
+  "document",
+  "globalThis",
+  "__proto__",
+]);
+
+const ALLOWED_CONSTANTS = new Set(["pi", "e"]);
+
+function basicValidate(expr: string) {
   const trimmed = expr.trim();
   if (!trimmed) {
-    throw new ExpressionError('表达式为空，请输入一个有效的数学表达式。', expr);
+    throw new ExpressionError("表达式为空，请输入一个有效的数学表达式。", expr);
   }
 
   const validChars = /^[0-9+\-*/^().,_a-zA-Z\s]+$/;
   if (!validChars.test(trimmed)) {
-    throw new ExpressionError(
-      '表达式包含不支持的字符，只允许数字、字母、加减乘除、幂(^)、括号和逗号。',
-      expr
-    );
-  }
-
-  const forbiddenPatterns = [
-    /\balert\b/i,
-    /\beval\b/i,
-    /\bFunction\b/,
-    /\bconstructor\b/,
-    /\bwindow\b/i,
-    /\bdocument\b/i,
-    /\bglobalThis\b/,
-    /__proto__/,
-  ];
-
-  if (forbiddenPatterns.some((re) => re.test(trimmed))) {
-    throw new ExpressionError('表达式包含不安全的标识符。', expr);
+    throw new ExpressionError("表达式包含不支持的字符", expr);
   }
 }
 
-/**
- * 将用户表达式转换为 JS 可执行形式：
- * - ^  替换为 **
- */
-function transformToJsExpression(expr: string): string {
-  return expr.replace(/\^/g, '**');
+function validateNode(node: MathNode): void {
+  if (math.isConstantNode(node)) return;
+
+  if (math.isSymbolNode(node)) {
+    const name = node.name;
+    const valid = /^[a-zA-Z_][a-zA-Z0-9_]*$/.test(name);
+    if (!valid || FORBIDDEN_SYMBOLS.has(name)) {
+      throw new ExpressionError("表达式包含不支持的标识符", node.toString());
+    }
+    return;
+  }
+
+  if (math.isOperatorNode(node)) {
+    node.args.forEach(validateNode);
+    return;
+  }
+
+  if (math.isParenthesisNode(node)) {
+    validateNode(node.content);
+    return;
+  }
+
+  if (math.isFunctionNode(node)) {
+    if (!ALLOWED_FUNCTIONS.has(node.name)) {
+      throw new ExpressionError(`不支持的函数: ${node.name}`, node.toString());
+    }
+    node.args.forEach(validateNode);
+    return;
+  }
+
+  const anyNode = node as any;
+  if (Array.isArray(anyNode?.args)) {
+    anyNode.args.forEach((child: MathNode) => validateNode(child));
+    return;
+  }
+  if (anyNode?.content) {
+    validateNode(anyNode.content as MathNode);
+    return;
+  }
+  // 对未知但已通过字符检查的节点保持宽容，避免合法空白/格式节点被误杀
+  return;
 }
 
-/**
- * 编译表达式为可求值函数
- *
- * 设计要点：
- * - 不使用 "use strict";，否则无法使用 with
- * - 用一个 scope 对象承载上下文变量 + Math 函数/常量
- * - 通过 with(scope) { return (表达式); } 求值
- * - 所有报错统一包装成 ExpressionError
- */
-function compileExpression(expr: string): (context?: EvalContext) => number {
-  validateExpression(expr);
-  const jsExpr = transformToJsExpression(expr);
+function parseAndValidate(expr: string): { compiled: any; source: string } {
+  basicValidate(expr);
 
-  const fnBody = `
-    const ctx = arguments[0] || {};
-    const scope = Object.create(null);
-
-    // 将上下文变量复制到作用域中
-    for (const key in ctx) {
-      if (Object.prototype.hasOwnProperty.call(ctx, key)) {
-        scope[key] = ctx[key];
-      }
-    }
-
-    // 注入数学常量和函数
-    scope.pi = Math.PI;
-    scope.e = Math.E;
-    scope.sqrt = Math.sqrt;
-    scope.sin = Math.sin;
-    scope.cos = Math.cos;
-    scope.tan = Math.tan;
-    scope.abs = Math.abs;
-    scope.max = Math.max;
-    scope.min = Math.min;
-    scope.pow = Math.pow;
-    scope.log = Math.log;
-    scope.exp = Math.exp;
-    scope.floor = Math.floor;
-    scope.ceil = Math.ceil;
-    scope.round = Math.round;
-
-    // 在 scope 作用域下执行表达式
-    with (scope) {
-      return (${jsExpr});
-    }
-  `;
-
-  let fn: (context?: EvalContext) => number;
-
+  let parsed: MathNode;
   try {
-    // eslint-disable-next-line no-new-func
-    fn = new Function(fnBody) as (context?: EvalContext) => number;
+    parsed = math.parse(expr);
   } catch (err: any) {
-    // 这里捕获的是“语法错误”（例如 1+ / (1+2 这种）
-    throw new ExpressionError(
-      `表达式解析/编译出错：${err?.message ?? '未知错误'}`,
-      expr
-    );
+    throw new ExpressionError(`表达式解析错误：${err?.message ?? "未知错误"}`, expr);
   }
 
-  return (context?: EvalContext) => {
-    try {
-      const value = fn(context);
-      if (typeof value !== 'number' || Number.isNaN(value)) {
-        throw new ExpressionError(
-          '表达式没有计算出有效数值，请检查是否有除零或非法运算。',
-          expr
-        );
-      }
-      return value;
-    } catch (err: any) {
-      if (err instanceof ExpressionError) {
-        throw err;
-      }
-      throw new ExpressionError(
-        `表达式解析/计算出错：${err?.message ?? '未知错误'}`,
-        expr
-      );
-    }
-  };
+  validateNode(parsed);
+
+  const compiled = parsed.compile();
+  return { compiled, source: expr };
 }
 
-/**
- * 对外主入口：解析表达式
- */
 export function parseExpression(source: string): ParsedExpression {
-  const evaluator = compileExpression(source);
+  const { compiled } = parseAndValidate(source);
+
   return {
     source,
     evaluate(context?: EvalContext): number {
-      return evaluator(context);
+      const scope: Record<string, number> = {};
+      if (context) {
+        for (const [k, v] of Object.entries(context)) {
+          if (typeof v === "number") scope[k] = v;
+        }
+      }
+
+      scope.pi = Math.PI;
+      scope.e = Math.E;
+
+      ALLOWED_FUNCTIONS.forEach((fn) => {
+        const impl = (math as any)[fn];
+        if (typeof impl === "function") (scope as any)[fn] = impl;
+      });
+
+      try {
+        const raw = compiled.evaluate(scope);
+        const result = Array.isArray((raw as any)?.entries)
+          ? (raw as any).entries[(raw as any).entries.length - 1]
+          : raw;
+
+        const num = Number(result);
+        if (Number.isNaN(num)) {
+          throw new ExpressionError("表达式没有计算出有效数值，请检查是否有非法运算。", source);
+        }
+        return num;
+      } catch (err: any) {
+        if (err instanceof ExpressionError) throw err;
+        throw new ExpressionError(`表达式解析/计算出错：${err?.message ?? "未知错误"}`, source);
+      }
     },
   };
 }

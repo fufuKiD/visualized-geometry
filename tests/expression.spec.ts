@@ -77,6 +77,11 @@ describe('Expression Parsing (FR2)', () => {
     expect(() => parseExpression('(1 + 2')).toThrow(ExpressionError);
   });
 
+  it('rejects disallowed functions and assignments', () => {
+    expect(() => parseExpression('alert(1)')).toThrow(ExpressionError);
+    expect(() => parseExpression('x = 1')).toThrow(ExpressionError);
+  });
+
   it('throws ExpressionError when result is NaN', () => {
     const expr = parseExpression('0 / 0'); // 你的实现会在 evaluate 时检查 NaN
     expect(() => expr.evaluate()).toThrow(ExpressionError);

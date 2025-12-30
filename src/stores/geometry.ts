@@ -77,76 +77,26 @@ interface ParseResult {
   message?: string;
 }
 
-import type { ParsedExpression } from "@/core/expression/expression";
+import { parseExpression, type ParsedExpression, ExpressionError } from "@/core/expression/expression";
 
 function makeParsedExpressionFallback(
   raw: string,
   value: number
 ): ParsedExpression {
-  return { raw, value } as unknown as ParsedExpression;
+  return {
+    source: raw,
+    evaluate: () => value,
+  } satisfies ParsedExpression as ParsedExpression;
 }
 
 function parseSimpleExpr(raw: string): ParseResult {
-  const expr = raw.trim();
-  if (!expr) {
-    return { ok: false, message: "表达式为空" };
+  try {
+    const val = parseExpression(raw).evaluate();
+    return { ok: true, value: val };
+  } catch (err: any) {
+    const msg = err instanceof ExpressionError ? err.message : String(err);
+    return { ok: false, message: msg };
   }
-
-  if (/^[+-]?\d+(\.\d+)?$/.test(expr)) {
-    return { ok: true, value: Number(expr) };
-  }
-
-  const lower = expr.toLowerCase();
-  if (lower === "pi") return { ok: true, value: Math.PI };
-  if (lower === "e") return { ok: true, value: Math.E };
-
-  if (lower.startsWith("sqrt(") && expr.endsWith(")")) {
-    const inner = expr.slice(5, -1);
-    const innerResult = parseSimpleExpr(inner);
-    if (!innerResult.ok || innerResult.value === undefined) {
-      return {
-        ok: false,
-        message: `sqrt 内部解析失败：${innerResult.message ?? ""}`,
-      };
-    }
-    if (innerResult.value < 0) return { ok: false, message: "sqrt 内部必须为非负数" };
-    return { ok: true, value: Math.sqrt(innerResult.value) };
-  }
-
-  const opMatch = expr.match(/^(.+)\s*([+\-*/])\s*(.+)$/);
-  if (opMatch) {
-    const [, leftRaw, op, rightRaw] = opMatch;
-    const left = parseSimpleExpr(leftRaw);
-    if (!left.ok || left.value === undefined) {
-      return { ok: false, message: `左侧表达式解析失败：${left.message ?? ""}` };
-    }
-    const right = parseSimpleExpr(rightRaw);
-    if (!right.ok || right.value === undefined) {
-      return { ok: false, message: `右侧表达式解析失败：${right.message ?? ""}` };
-    }
-
-    let value: number;
-    switch (op) {
-      case "+":
-        value = left.value + right.value;
-        break;
-      case "-":
-        value = left.value - right.value;
-        break;
-      case "*":
-        value = left.value * right.value;
-        break;
-      case "/":
-        if (right.value === 0) return { ok: false, message: "除数不能为 0" };
-        value = left.value / right.value;
-        break;
-      default:
-        return { ok: false, message: `不支持的运算符 ${op}` };
-    }
-    return { ok: true, value };
-  }
-
-  return { ok: false, message: `暂不支持的表达式：${expr}` };
 }
 
 // ---- 辅助函数 ----
