@@ -30,7 +30,7 @@
     <main class="flex-1 flex overflow-hidden">
       <!-- 左侧工具栏 -->
       <aside
-        class="hidden sm:flex w-16 sm:w-20 flex-col border-r border-slate-800 bg-slate-900/95"
+        class="hidden sm:flex w-72 md:w-80 flex-col border-r border-slate-800 bg-slate-900/95"
       >
         <div class="px-3 py-2 text-[11px] font-semibold tracking-wide text-slate-400">
           工具
@@ -79,7 +79,7 @@
                   v-model="paramInputs[field.key]"
                   type="number"
                   step="0.1"
-                  min="0.1"
+                  :min="field.key === 'angleDeg' ? 0 : 0.1"
                   class="w-full rounded-md bg-slate-800/80 border border-slate-700 px-2 py-1 text-[11px] text-slate-100 placeholder-slate-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
                   :placeholder="field.placeholder"
                 />
@@ -92,6 +92,9 @@
             >
               按参数生成
             </button>
+            <div v-if="paramError" class="text-[10px] text-rose-300">
+              {{ paramError }}
+            </div>
             <p class="text-[10px] leading-relaxed text-slate-500">
               所有字段需为正数，未填则使用默认值。
             </p>
@@ -120,6 +123,9 @@
               >
                 生成
               </button>
+            </div>
+            <div v-if="customError" class="text-[10px] text-rose-300">
+              {{ customError }}
             </div>
           </div>
         </div>
@@ -181,6 +187,9 @@
             >
               按参数生成
             </button>
+            <div v-if="paramError" class="text-[10px] text-rose-300">
+              {{ paramError }}
+            </div>
             <p class="text-[10px] leading-relaxed text-slate-500">
               所有字段需为正数，未填则使用默认值。
             </p>
@@ -202,6 +211,9 @@
             >
               生成组合图形
             </button>
+            <div v-if="customError" class="text-[10px] text-rose-300">
+              {{ customError }}
+            </div>
             <p class="text-[10px] leading-relaxed text-slate-500">
               示例：-2,0; 2,0; 0,2.5; -1,1.5
             </p>
@@ -290,7 +302,10 @@ type TemplateKey =
   | "square"
   | "parallelogram"
   | "trapezoid_isosceles"
-  | "trapezoid_right";
+  | "trapezoid_right"
+  | "triangle_2s1a"
+  | "circle_chord"
+  | "circle_tangent";
 
 const templateOptions: { key: TemplateKey; label: string }[] = [
   { key: "right_triangle", label: "直角三角形" },
@@ -301,12 +316,29 @@ const templateOptions: { key: TemplateKey; label: string }[] = [
   { key: "parallelogram", label: "平行四边形" },
   { key: "trapezoid_isosceles", label: "等腰梯形" },
   { key: "trapezoid_right", label: "直角梯形" },
+  { key: "triangle_2s1a", label: "两边一角三角形" },
+  { key: "circle_chord", label: "圆 + 弦" },
+  { key: "circle_tangent", label: "圆 + 切线" },
 ];
 
 const customPointsInput = ref("-2,0; 2,0; 0,2.5");
 const paramTemplateKey = ref<TemplateKey>("rectangle");
+const paramError = ref<string | null>(null);
+const customError = ref<string | null>(null);
 
-type ParamKey = "width" | "height" | "side" | "base" | "top" | "offset";
+type ParamKey =
+  | "width"
+  | "height"
+  | "side"
+  | "base"
+  | "top"
+  | "offset"
+  | "angleDeg"
+  | "sideA"
+  | "sideB"
+  | "radius"
+  | "chord"
+  | "tangentLength";
 type ParamInputs = Partial<Record<ParamKey, string>>;
 
 const paramInputs = reactive<ParamInputs>({
@@ -316,6 +348,12 @@ const paramInputs = reactive<ParamInputs>({
   base: "5",
   top: "3",
   offset: "1",
+  angleDeg: "60",
+  sideA: "4",
+  sideB: "3",
+  radius: "3",
+  chord: "4",
+  tangentLength: "6",
 });
 
 const paramSchema: Record<TemplateKey, { fields: { key: ParamKey; label: string; placeholder: string }[] }> = {
@@ -364,6 +402,27 @@ const paramSchema: Record<TemplateKey, { fields: { key: ParamKey; label: string;
       { key: "height", label: "高", placeholder: "2" },
     ],
   },
+  triangle_2s1a: {
+    fields: [
+      { key: "sideA", label: "边 A", placeholder: "4" },
+      { key: "sideB", label: "边 B", placeholder: "3" },
+      { key: "angleDeg", label: "夹角(°)", placeholder: "60" },
+    ],
+  },
+  circle_chord: {
+    fields: [
+      { key: "radius", label: "半径", placeholder: "3" },
+      { key: "chord", label: "弦长", placeholder: "4" },
+      { key: "angleDeg", label: "旋转角(°)", placeholder: "0" },
+    ],
+  },
+  circle_tangent: {
+    fields: [
+      { key: "radius", label: "半径", placeholder: "3" },
+      { key: "tangentLength", label: "切线长", placeholder: "6" },
+      { key: "angleDeg", label: "旋转角(°)", placeholder: "0" },
+    ],
+  },
 };
 
 const activeParamFields = computed(() => paramSchema[paramTemplateKey.value].fields);
@@ -382,13 +441,16 @@ function createTemplate(templateKey: TemplateKey) {
 
 function createTemplateWithParams() {
   const fields = paramSchema[paramTemplateKey.value]?.fields ?? [];
+  paramError.value = null;
   const payload: Record<ParamKey, number> = {} as any;
 
   for (const field of fields) {
     const raw = paramInputs[field.key];
     const n = Number(raw);
-    if (!Number.isFinite(n) || n <= 0) {
-      window.alert(`${field.label} 需为正数`);
+    const isAngle = field.key === "angleDeg";
+    const valid = Number.isFinite(n) && (isAngle ? n >= 0 : n > 0);
+    if (!valid) {
+      paramError.value = `${field.label} 需为${isAngle ? "非负数" : "正数"}`;
       return;
     }
     payload[field.key] = n;
@@ -396,7 +458,9 @@ function createTemplateWithParams() {
 
   const res = geometry.createCompositeFromTemplate(paramTemplateKey.value, payload);
   if (!res.ok) {
-    window.alert(res.message ?? "创建组合图形失败");
+    paramError.value = res.message ?? "创建组合图形失败";
+  } else {
+    paramError.value = null;
   }
 }
 
@@ -427,14 +491,15 @@ function parseCustomPoints(raw: string): ParsedPointsResult {
 
 function createCustomComposite() {
   const parsed = parseCustomPoints(customPointsInput.value);
+  customError.value = null;
   if (!parsed.ok) {
-    window.alert(parsed.message);
+    customError.value = parsed.message;
     return;
   }
 
   const res = geometry.createCompositeFromPoints(parsed.points, "custom_polygon");
   if (!res.ok) {
-    window.alert(res.message ?? "创建组合图形失败");
+    customError.value = res.message ?? "创建组合图形失败";
     return;
   }
 

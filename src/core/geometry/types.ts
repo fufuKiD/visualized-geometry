@@ -81,8 +81,12 @@ export interface CompositeShape extends BasePrimitive {
   type: 'composite';
   /** 子实体 ID 列表（可以是点、线段、圆、关系等） */
   children: GeometryId[];
+  /** 是否拥有其点（true 时删除组合会级联删除这些点及其依赖） */
+  ownsPoints?: boolean;
   /** 可选：组合图形模板标识，如 "right_triangle" / "isosceles_triangle" 等 */
   templateKey?: string;
+  /** 可选：记录模板参数，便于属性面板展示与复现 */
+  templateParams?: Record<string, number>;
 }
 
 /** 统一的图元并集类型 */

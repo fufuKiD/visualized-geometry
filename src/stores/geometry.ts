@@ -85,7 +85,10 @@ export type CompositeTemplateKey =
   | "square"
   | "parallelogram"
   | "trapezoid_isosceles"
-  | "trapezoid_right";
+  | "trapezoid_right"
+  | "triangle_2s1a"
+  | "circle_chord"
+  | "circle_tangent";
 
 export interface CompositeTemplateParams {
   width?: number;
@@ -95,6 +98,11 @@ export interface CompositeTemplateParams {
   side?: number;
   offset?: number;
   angleDeg?: number;
+  sideA?: number;
+  sideB?: number;
+  radius?: number;
+  chord?: number;
+  tangentLength?: number;
 }
 
 // ---- 内部表达式解析结果 ----
@@ -555,8 +563,7 @@ export const useGeometryStore = defineStore("geometry", {
         delete this.scene.relations[targetId];
         deletedIds.add(targetId);
       } else if (this.scene.composites[targetId]) {
-        delete this.scene.composites[targetId];
-        deletedIds.add(targetId);
+        for (const id of this.deleteCompositeCascade(targetId)) deletedIds.add(id);
       } else {
         return { ok: false, message: "未找到要删除的图元" };
       }
@@ -567,6 +574,34 @@ export const useGeometryStore = defineStore("geometry", {
 
       this.bumpSceneRevision();
       return { ok: true };
+    },
+
+    // 删除组合及其子元素，包含依赖清理；若子元素是点，会同时删掉依赖它的线段/圆
+    deleteCompositeCascade(compositeId: string): Set<string> {
+      const deleted = new Set<string>();
+      const composite = this.scene.composites[compositeId];
+      if (!composite) return deleted;
+
+      for (const childId of composite.children ?? []) {
+        if (this.scene.points[childId]) {
+          for (const id of this.deletePointAndDependents(childId)) deleted.add(id);
+        } else if (this.scene.segments[childId]) {
+          delete this.scene.segments[childId];
+          deleted.add(childId);
+        } else if (this.scene.circles[childId]) {
+          delete this.scene.circles[childId];
+          deleted.add(childId);
+        } else if (this.scene.relations[childId]) {
+          delete this.scene.relations[childId];
+          deleted.add(childId);
+        } else if (this.scene.composites[childId]) {
+          for (const id of this.deleteCompositeCascade(childId)) deleted.add(id);
+        }
+      }
+
+      delete this.scene.composites[compositeId];
+      deleted.add(compositeId);
+      return deleted;
     },
 
     pruneRelationsByDeletedIds(deletedIds: Set<string>) {
@@ -895,7 +930,8 @@ export const useGeometryStore = defineStore("geometry", {
         }
 
         const composite = createComposite({
-          children: segmentIds,
+          children: [...pointIds, ...segmentIds],
+          ownsPoints: true,
           templateKey,
         });
 
@@ -916,8 +952,17 @@ export const useGeometryStore = defineStore("geometry", {
 
         type TemplateDef = {
           points: { x: number; y: number }[];
-          edges: [number, number][];
+          edges?: [number, number][];
+          circles?: { centerIdx: number; radiusIdx: number }[];
+          relations?: { type: RelationType; segmentIndexes?: number[]; circleIndexes?: number[]; pointIndexes?: number[] }[];
           label: string;
+        };
+
+        const rotatePoint = (pt: { x: number; y: number }, deg: number) => {
+          const rad = (deg * Math.PI) / 180;
+          const cos = Math.cos(rad);
+          const sin = Math.sin(rad);
+          return { x: pt.x * cos - pt.y * sin, y: pt.x * sin + pt.y * cos };
         };
 
         const builders: Record<CompositeTemplateKey, (p?: Partial<CompositeTemplateParams>) => TemplateDef> = {
@@ -1072,6 +1117,80 @@ export const useGeometryStore = defineStore("geometry", {
               label: "直角梯形",
             };
           },
+          triangle_2s1a: (p) => {
+            const sideA = ensurePositive(p?.sideA ?? p?.width ?? p?.base, 4);
+            const sideB = ensurePositive(p?.sideB ?? p?.side ?? 3, 3);
+            const angle = Math.min(Math.max(Number(p?.angleDeg ?? 60), 1), 179);
+            const rad = (angle * Math.PI) / 180;
+
+            const p0 = { x: 0, y: 0 };
+            const p1 = { x: sideA, y: 0 };
+            const p2 = { x: sideB * Math.cos(rad), y: sideB * Math.sin(rad) };
+
+            return {
+              points: [p0, p1, p2],
+              edges: [
+                [0, 1],
+                [1, 2],
+                [2, 0],
+              ],
+              label: "两边一角三角形",
+            };
+          },
+          circle_chord: (p) => {
+            const radius = ensurePositive(p?.radius ?? p?.side ?? p?.width, 3);
+            const rawChord = ensurePositive(p?.chord ?? p?.base, radius * 1.3);
+            const chord = Math.min(rawChord, radius * 2 - 0.01);
+            const halfChord = chord / 2;
+            const y = Math.sqrt(Math.max(radius * radius - halfChord * halfChord, 0.0001));
+            const angle = Number.isFinite(p?.angleDeg) ? (p?.angleDeg as number) : 0;
+
+            const center = { x: 0, y: 0 };
+            const radiusPt = rotatePoint({ x: radius, y: 0 }, angle);
+            const chordA = rotatePoint({ x: -halfChord, y }, angle);
+            const chordB = rotatePoint({ x: halfChord, y }, angle);
+
+            return {
+              points: [center, radiusPt, chordA, chordB],
+              edges: [
+                [2, 3],
+                [0, 2],
+                [0, 3],
+              ],
+              circles: [{ centerIdx: 0, radiusIdx: 1 }],
+              label: "圆 + 弦",
+            };
+          },
+          circle_tangent: (p) => {
+            const radius = ensurePositive(p?.radius ?? p?.side ?? p?.width, 3);
+            const tangentLength = ensurePositive(p?.tangentLength ?? p?.base ?? radius * 2, radius * 2);
+            const halfLen = tangentLength / 2;
+            const angle = Number.isFinite(p?.angleDeg) ? (p?.angleDeg as number) : 0;
+
+            const center = { x: 0, y: 0 };
+            const radiusPt = rotatePoint({ x: radius, y: 0 }, angle);
+            const tangentPt = rotatePoint({ x: 0, y: radius }, angle);
+            const tanA = rotatePoint({ x: -halfLen, y: radius }, angle);
+            const tanB = rotatePoint({ x: halfLen, y: radius }, angle);
+
+            return {
+              points: [center, radiusPt, tangentPt, tanA, tanB],
+              edges: [
+                [0, 1],
+                [0, 2],
+                [3, 4],
+              ],
+              circles: [{ centerIdx: 0, radiusIdx: 1 }],
+              relations: [
+                {
+                  type: "tangent",
+                  segmentIndexes: [2],
+                  circleIndexes: [0],
+                },
+              ],
+              label: "圆 + 切线",
+            };
+          },
         };
 
         const builder = builders[templateKey];
@@ -1087,17 +1206,66 @@ export const useGeometryStore = defineStore("geometry", {
         }
 
         const segmentIds: string[] = [];
-        for (const [aIdx, bIdx] of template.edges) {
+        for (const [aIdx, bIdx] of template.edges ?? []) {
           const pa = pointIds[aIdx];
           const pb = pointIds[bIdx];
+          if (!pa || !pb) continue;
           const segRes = this.addSegmentBetweenPoints(pa, pb);
           if (!segRes.ok || !segRes.segmentId) throw new Error(segRes.message ?? "线段创建失败");
           segmentIds.push(segRes.segmentId);
         }
 
+        const circleIds: string[] = [];
+        for (const c of template.circles ?? []) {
+          const centerId = pointIds[c.centerIdx];
+          const radiusId = pointIds[c.radiusIdx];
+          if (!centerId || !radiusId) continue;
+          const res = this.addCircleFromPoints(centerId, radiusId);
+          if (!res.ok || !res.circleId) throw new Error(res.message ?? "圆创建失败");
+          circleIds.push(res.circleId);
+        }
+
+        const relationIds: string[] = [];
+        for (const rel of template.relations ?? []) {
+          const entities: string[] = [];
+          if (rel.segmentIndexes) {
+            entities.push(
+              ...rel.segmentIndexes
+                .map((idx) => segmentIds[idx])
+                .filter((id): id is string => Boolean(id))
+            );
+          }
+          if (rel.circleIndexes) {
+            entities.push(
+              ...rel.circleIndexes
+                .map((idx) => circleIds[idx])
+                .filter((id): id is string => Boolean(id))
+            );
+          }
+          if (rel.pointIndexes) {
+            entities.push(
+              ...rel.pointIndexes
+                .map((idx) => pointIds[idx])
+                .filter((id): id is string => Boolean(id))
+            );
+          }
+          if (entities.length >= 2) {
+            const rid = this.addManualRelation(rel.type as RelationType, entities);
+            relationIds.push(rid);
+          }
+        }
+
+        const templateParams: Record<string, number> | undefined = params
+          ? Object.fromEntries(
+              Object.entries(params).filter(([, v]) => Number.isFinite(v)) as [string, number][]
+            )
+          : undefined;
+
         const composite = createComposite({
-          children: segmentIds,
+          children: [...pointIds, ...segmentIds, ...circleIds, ...relationIds],
+          ownsPoints: true,
           templateKey,
+          templateParams,
         });
 
         this.scene.composites[composite.id] = composite;

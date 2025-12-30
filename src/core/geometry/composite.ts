@@ -10,8 +10,12 @@ export interface CompositeInit {
   label?: string;
   /** 子实体 ID 列表（可以是点、线段、圆、关系等） */
   children: GeometryId[];
+  /** 组合是否拥有其点，true 时删除组合会级联删除这些点及其依赖 */
+  ownsPoints?: boolean;
   /** 可选：组合图形模板标识，如 "right_triangle" / "isosceles_triangle" 等 */
   templateKey?: string;
+  /** 可选：模板参数，便于展示与导出 */
+  templateParams?: Record<string, number>;
 }
 
 function createCompositeId(): CompositeId {
@@ -34,6 +38,8 @@ export function createComposite(init: CompositeInit): CompositeShape {
     label: init.label,
     type: "composite",
     children: [...children],
+    ownsPoints: init.ownsPoints ?? false,
     templateKey: init.templateKey,
+    templateParams: init.templateParams,
   };
 }

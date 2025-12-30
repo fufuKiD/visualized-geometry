@@ -335,6 +335,18 @@
         <div class="text-xs text-slate-400">templateKey</div>
         <div class="text-sm font-mono">{{ composite?.templateKey ?? "-" }}</div>
 
+        <div v-if="hasTemplateParams" class="text-xs text-slate-400 mt-2">模板参数</div>
+        <div v-if="hasTemplateParams" class="grid grid-cols-2 gap-2">
+          <div
+            v-for="item in compositeParams"
+            :key="item.key"
+            class="rounded border border-slate-700 bg-slate-950/30 px-2 py-1"
+          >
+            <div class="text-[11px] text-slate-400">{{ item.key }}</div>
+            <div class="text-sm font-mono">{{ item.value }}</div>
+          </div>
+        </div>
+
         <div class="text-xs text-slate-400 mt-2">children</div>
         <div class="flex flex-wrap gap-2">
           <button
@@ -411,6 +423,14 @@ const relation = computed(() =>
 const composite = computed(() =>
   selectedId.value ? geometry.scene.composites?.[selectedId.value] : undefined
 );
+
+const compositeParams = computed(() => {
+  const entries = Object.entries(composite.value?.templateParams ?? {}).filter(([, v]) =>
+    Number.isFinite(v)
+  );
+  return entries.map(([key, value]) => ({ key, value }));
+});
+const hasTemplateParams = computed(() => compositeParams.value.length > 0);
 
 const kind = computed(() => {
   if (!selectedId.value) return null;
