@@ -5,3 +5,16 @@ declare module "*.vue" {
   const component: DefineComponent<{}, {}, any>;
   export default component;
 }
+
+interface ImportMetaEnv {
+  readonly VITE_REASON_API_URL?: string;
+  readonly VITE_REASON_API_BASE_URL?: string;
+  readonly VITE_REASON_API_PATH?: string;
+  readonly VITE_REASON_API_TIMEOUT_MS?: string;
+  readonly VITE_REASON_API_MAX_RETRY?: string;
+  readonly VITE_REASON_ALLOW_MOCK_FALLBACK?: string;
+}
+
+interface ImportMeta {
+  readonly env: ImportMetaEnv;
+}

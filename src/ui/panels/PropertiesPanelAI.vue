@@ -14,6 +14,10 @@
       </div>
     </div>
 
+    <div class="rounded border border-amber-700/60 bg-amber-900/10 p-2 text-xs text-amber-100">
+      ⚠️ 结果由模型生成，需人工确认。
+    </div>
+
     <!-- Question -->
     <div class="rounded border border-slate-700 bg-slate-900/40 p-2 text-sm space-y-2">
       <div class="text-xs text-slate-400">问题（可选）</div>

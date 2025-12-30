@@ -17,7 +17,7 @@ import {
 
 // ✅ FR8 imports
 import { exportSceneV1 } from "@/ai/exportScene";
-import { runReasoningMock } from "@/ai/reasoner";
+import { runReasoningWithFallback } from "@/ai/reasoner";
 import type {
   ReasoningRequestV1,
   ReasoningResultV1,
@@ -813,7 +813,7 @@ export const useGeometryStore = defineStore("geometry", {
           question,
         };
 
-        this.aiResult = await runReasoningMock(req);
+        this.aiResult = await runReasoningWithFallback(req);
         this.aiStatus = "success";
       } catch (e: any) {
         this.aiStatus = "error";
