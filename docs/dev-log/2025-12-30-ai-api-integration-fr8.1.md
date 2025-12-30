@@ -9,7 +9,10 @@
   - 新增可配置 endpoint 解析：优先 `VITE_REASON_API_URL`，否则用 `VITE_REASON_API_BASE_URL` + `VITE_REASON_API_PATH`（默认 `/api/reason`）。
   - 支持 `process.env` 读取，便于测试和非 Vite 运行。
   - 新增超时、重试(`VITE_REASON_API_MAX_RETRY`)、可禁用 mock 回退(`VITE_REASON_ALLOW_MOCK_FALLBACK`)。
+- `getReasonerRuntimeInfo`：暴露运行态信息（endpoint、是否允许回退、当前模式 api-only/api-with-fallback/mock-only），供 UI 展示。
 - UI：PropertiesPanelAI 增加显著提示“结果由模型生成，需人工确认”。
+- UI：显示当前推理模式徽标与目标 endpoint，便于确认是否已指向真实后端。
+- UI：新增“运行参数”区，可在前端会话内切换是否允许回退、调节最大重试次数（与 .env 默认值配合）。
 - 环境示例：新增 `.env.example` 说明配置项；`env.d.ts` 补齐类型。
 - 测试：`tests/ai/reasoner.spec.ts` 写入 `process.env`，修正 Chai 断言写法，确保可验证 API 成功与回退分支。
 

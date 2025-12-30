@@ -11,11 +11,17 @@ const DEFAULT_TIMEOUT_MS = 8000;
 const DEFAULT_API_PATH = "/api/reason";
 const DEFAULT_MAX_RETRY = 1;
 
-type ApiConfig = {
+export type ApiConfig = {
   endpoint?: string;
   timeoutMs: number;
   maxRetry: number;
   allowMockFallback: boolean;
+};
+
+export type ReasonerRuntimeInfo = {
+  endpoint?: string;
+  allowMockFallback: boolean;
+  mode: "api-only" | "api-with-fallback" | "mock-only";
 };
 
 function parseBool(raw: any, fallback: boolean): boolean {
@@ -58,6 +64,21 @@ function getApiConfig(): ApiConfig {
     timeoutMs: Number.isFinite(timeout) ? timeout : DEFAULT_TIMEOUT_MS,
     maxRetry: Number.isFinite(parsedRetry) && parsedRetry > 0 ? parsedRetry : DEFAULT_MAX_RETRY,
     allowMockFallback: parseBool(env.VITE_REASON_ALLOW_MOCK_FALLBACK, true),
+  };
+}
+
+export function getReasonerRuntimeInfo(): ReasonerRuntimeInfo {
+  const cfg = getApiConfig();
+  const mode: ReasonerRuntimeInfo["mode"] = cfg.endpoint
+    ? cfg.allowMockFallback
+      ? "api-with-fallback"
+      : "api-only"
+    : "mock-only";
+
+  return {
+    endpoint: cfg.endpoint,
+    allowMockFallback: cfg.allowMockFallback,
+    mode,
   };
 }
 

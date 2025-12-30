@@ -91,6 +91,33 @@ npm run build
 
 ```bash
 npm run test
+
+### AI 接口配置
+
+支持两种配置方式（优先级从上到下）：
+
+1) 直接提供完整接口地址
+
+```
+VITE_REASON_API_URL=https://your-host.example.com/api/reason
+```
+
+2) 基础地址 + 路径（路径默认 `/api/reason`）
+
+```
+VITE_REASON_API_BASE_URL=https://your-host.example.com
+VITE_REASON_API_PATH=/api/reason
+```
+
+可选参数：
+
+```
+VITE_REASON_API_TIMEOUT_MS=8000
+VITE_REASON_API_MAX_RETRY=1
+VITE_REASON_ALLOW_MOCK_FALLBACK=true
+```
+
+在 UI 的 “AI 推理” 面板会显示当前模式徽标（仅 API / API+回退 / 仅 mock）和目标 endpoint，并提供“运行参数”区可临时调整回退开关与重试次数（仅作用当前会话）。
 ```
 
 ### 测试目录

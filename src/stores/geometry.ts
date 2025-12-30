@@ -201,6 +201,10 @@ export const useGeometryStore = defineStore("geometry", {
     aiStatus: "idle" as "idle" | "pending" | "success" | "error",
     aiResult: null as ReasoningResultV1 | null,
     aiError: null as string | null,
+    aiOptions: {
+      allowMockFallback: true,
+      maxRetry: 1,
+    },
   }),
 
   actions: {
@@ -802,6 +806,15 @@ export const useGeometryStore = defineStore("geometry", {
       this.aiError = null;
     },
 
+    setAIOptions(partial: Partial<{ allowMockFallback: boolean; maxRetry: number }>) {
+      if (typeof partial.allowMockFallback === "boolean") {
+        this.aiOptions.allowMockFallback = partial.allowMockFallback;
+      }
+      if (typeof partial.maxRetry === "number" && Number.isFinite(partial.maxRetry) && partial.maxRetry > 0) {
+        this.aiOptions.maxRetry = Math.floor(partial.maxRetry);
+      }
+    },
+
     async runAIReasoning(question?: string) {
       this.aiStatus = "pending";
       this.aiError = null;
@@ -813,7 +826,10 @@ export const useGeometryStore = defineStore("geometry", {
           question,
         };
 
-        this.aiResult = await runReasoningWithFallback(req);
+        this.aiResult = await runReasoningWithFallback(req, {
+          allowMockFallback: this.aiOptions.allowMockFallback,
+          maxRetry: this.aiOptions.maxRetry,
+        });
         this.aiStatus = "success";
       } catch (e: any) {
         this.aiStatus = "error";

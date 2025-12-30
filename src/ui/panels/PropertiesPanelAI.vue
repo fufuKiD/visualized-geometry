@@ -18,6 +18,53 @@
       ⚠️ 结果由模型生成，需人工确认。
     </div>
 
+    <div class="rounded border border-slate-700 bg-slate-900/60 p-2 text-xs flex flex-wrap gap-2 items-center">
+      <span class="text-slate-300">当前模式：</span>
+      <span
+        class="px-2 py-1 rounded bg-emerald-900/60 border border-emerald-700 text-emerald-100"
+        v-if="runtimeInfo.mode === 'api-only'"
+      >
+        仅真实 API（无回退）
+      </span>
+      <span
+        class="px-2 py-1 rounded bg-blue-900/60 border border-blue-700 text-blue-100"
+        v-else-if="runtimeInfo.mode === 'api-with-fallback'"
+      >
+        API 优先，允许回退
+      </span>
+      <span
+        class="px-2 py-1 rounded bg-amber-900/60 border border-amber-700 text-amber-100"
+        v-else
+      >
+        仅本地 mock
+      </span>
+
+      <span class="text-slate-400" v-if="runtimeInfo.endpoint">
+        目标：{{ runtimeInfo.endpoint }}
+      </span>
+    </div>
+
+    <div class="rounded border border-slate-700 bg-slate-900/60 p-3 text-xs space-y-2">
+      <div class="text-slate-300 font-semibold">运行参数（当前会话）</div>
+      <label class="flex items-center gap-2">
+        <input type="checkbox" :checked="aiOptions.allowMockFallback" @change="toggleFallback(($event.target as HTMLInputElement).checked)" />
+        <span>允许接口失败时回退到 mock</span>
+      </label>
+
+      <div class="flex items-center gap-2">
+        <span>最大重试次数</span>
+        <input
+          type="number"
+          min="1"
+          step="1"
+          class="w-20 rounded border border-slate-700 bg-slate-950/60 px-2 py-1 text-slate-200"
+          :value="aiOptions.maxRetry"
+          @input="updateRetry(Number(($event.target as HTMLInputElement).value))"
+        />
+      </div>
+      <div class="text-slate-500">上述配置仅作用当前前端会话，可配合 .env 中的默认值使用。</div>
+    </div>
+
     <!-- Question -->
     <div class="rounded border border-slate-700 bg-slate-900/40 p-2 text-sm space-y-2">
       <div class="text-xs text-slate-400">问题（可选）</div>
@@ -125,6 +172,7 @@
 import { computed, ref } from "vue";
 import { useGeometryStore } from "@/stores/geometry";
 import type { EntityRef, ExportRelation, RelationType } from "@/ai/contracts";
+import { getReasonerRuntimeInfo } from "@/ai/reasoner";
 
 const geometry = useGeometryStore();
 const selectedId = computed(() => geometry.selectedId);
@@ -134,6 +182,8 @@ const question = ref("");
 const reasoningLoading = computed(() => geometry.aiStatus === "pending");
 const aiResult = computed(() => geometry.aiResult);
 const aiError = computed(() => geometry.aiError);
+const runtimeInfo = computed(() => getReasonerRuntimeInfo());
+const aiOptions = computed(() => geometry.aiOptions);
 
 // 选中的 AI relation（用 rel.id 做 key，避免 index 变化问题）
 const selectedRelIds = ref<Set<string>>(new Set());
@@ -178,6 +228,15 @@ function applySelectedRelations() {
   }
 
   selectedRelIds.value.clear();
+}
+
+function toggleFallback(val: boolean) {
+  geometry.setAIOptions({ allowMockFallback: val });
+}
+
+function updateRetry(val: number) {
+  if (!Number.isFinite(val)) return;
+  geometry.setAIOptions({ maxRetry: Math.max(1, Math.floor(val)) });
 }
 </script>
 
