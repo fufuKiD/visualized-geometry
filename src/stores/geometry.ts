@@ -76,6 +76,27 @@ export interface ExportJsonResult {
   json?: string;
 }
 
+// 组合模板类型与参数
+export type CompositeTemplateKey =
+  | "right_triangle"
+  | "rectangle"
+  | "isosceles_triangle"
+  | "equilateral_triangle"
+  | "square"
+  | "parallelogram"
+  | "trapezoid_isosceles"
+  | "trapezoid_right";
+
+export interface CompositeTemplateParams {
+  width?: number;
+  height?: number;
+  base?: number;
+  top?: number;
+  side?: number;
+  offset?: number;
+  angleDeg?: number;
+}
+
 // ---- 内部表达式解析结果 ----
 interface ParseResult {
   ok: boolean;
@@ -114,6 +135,11 @@ function createEmptyScene(): GeometryScene {
     relations: {},
     composites: {},
   };
+}
+
+function ensurePositive(value: any, fallback: number): number {
+  const n = Number(value);
+  return Number.isFinite(n) && n > 0 ? n : fallback;
 }
 
 function makeId(prefix: string, counter: number): string {
@@ -884,7 +910,7 @@ export const useGeometryStore = defineStore("geometry", {
       }
     },
 
-    createCompositeFromTemplate(templateKey: "right_triangle" | "rectangle" | "isosceles_triangle" | "equilateral_triangle" | "square" | "parallelogram" | "trapezoid_isosceles" | "trapezoid_right"): StorageResult {
+    createCompositeFromTemplate(templateKey: CompositeTemplateKey, params?: Partial<CompositeTemplateParams>): StorageResult {
       try {
         const format = (n: number) => n.toFixed(3);
 
@@ -894,125 +920,164 @@ export const useGeometryStore = defineStore("geometry", {
           label: string;
         };
 
-        const templates: Record<string, TemplateDef> = {
-          right_triangle: {
-            points: [
-              { x: -2, y: 0 },
-              { x: 2, y: 0 },
-              { x: 0, y: 2.5 },
-            ],
-            edges: [
-              [0, 1],
-              [1, 2],
-              [2, 0],
-            ],
-            label: "直角三角形",
+        const builders: Record<CompositeTemplateKey, (p?: Partial<CompositeTemplateParams>) => TemplateDef> = {
+          right_triangle: (p) => {
+            const base = ensurePositive(p?.base ?? p?.width, 4);
+            const height = ensurePositive(p?.height, 2.5);
+            return {
+              points: [
+                { x: -base / 2, y: 0 },
+                { x: base / 2, y: 0 },
+                { x: -base / 2, y: height },
+              ],
+              edges: [
+                [0, 1],
+                [1, 2],
+                [2, 0],
+              ],
+              label: "直角三角形",
+            };
           },
-          rectangle: {
-            points: [
-              { x: -2, y: -1 },
-              { x: 2, y: -1 },
-              { x: 2, y: 1 },
-              { x: -2, y: 1 },
-            ],
-            edges: [
-              [0, 1],
-              [1, 2],
-              [2, 3],
-              [3, 0],
-            ],
-            label: "矩形",
+          rectangle: (p) => {
+            const width = ensurePositive(p?.width, 4);
+            const height = ensurePositive(p?.height, 2);
+            return {
+              points: [
+                { x: -width / 2, y: -height / 2 },
+                { x: width / 2, y: -height / 2 },
+                { x: width / 2, y: height / 2 },
+                { x: -width / 2, y: height / 2 },
+              ],
+              edges: [
+                [0, 1],
+                [1, 2],
+                [2, 3],
+                [3, 0],
+              ],
+              label: "矩形",
+            };
           },
-          isosceles_triangle: {
-            points: [
-              { x: -2, y: 0 },
-              { x: 2, y: 0 },
-              { x: 0, y: 2.5 },
-            ],
-            edges: [
-              [0, 1],
-              [1, 2],
-              [2, 0],
-            ],
-            label: "等腰三角形",
+          isosceles_triangle: (p) => {
+            const base = ensurePositive(p?.base ?? p?.width, 4);
+            const height = ensurePositive(p?.height, 2.5);
+            return {
+              points: [
+                { x: -base / 2, y: 0 },
+                { x: base / 2, y: 0 },
+                { x: 0, y: height },
+              ],
+              edges: [
+                [0, 1],
+                [1, 2],
+                [2, 0],
+              ],
+              label: "等腰三角形",
+            };
           },
-          equilateral_triangle: {
-            points: [
-              { x: -1.732, y: -1 },
-              { x: 1.732, y: -1 },
-              { x: 0, y: 2 },
-            ],
-            edges: [
-              [0, 1],
-              [1, 2],
-              [2, 0],
-            ],
-            label: "等边三角形",
+          equilateral_triangle: (p) => {
+            const side = ensurePositive(p?.side, 3);
+            const h = (Math.sqrt(3) / 2) * side;
+            return {
+              points: [
+                { x: -side / 2, y: 0 },
+                { x: side / 2, y: 0 },
+                { x: 0, y: h },
+              ],
+              edges: [
+                [0, 1],
+                [1, 2],
+                [2, 0],
+              ],
+              label: "等边三角形",
+            };
           },
-          square: {
-            points: [
-              { x: -1.5, y: -1.5 },
-              { x: 1.5, y: -1.5 },
-              { x: 1.5, y: 1.5 },
-              { x: -1.5, y: 1.5 },
-            ],
-            edges: [
-              [0, 1],
-              [1, 2],
-              [2, 3],
-              [3, 0],
-            ],
-            label: "正方形",
+          square: (p) => {
+            const side = ensurePositive(p?.side ?? p?.width, 3);
+            return {
+              points: [
+                { x: -side / 2, y: -side / 2 },
+                { x: side / 2, y: -side / 2 },
+                { x: side / 2, y: side / 2 },
+                { x: -side / 2, y: side / 2 },
+              ],
+              edges: [
+                [0, 1],
+                [1, 2],
+                [2, 3],
+                [3, 0],
+              ],
+              label: "正方形",
+            };
           },
-          parallelogram: {
-            points: [
-              { x: -2, y: -1 },
-              { x: 2, y: -1 },
-              { x: 3, y: 1 },
-              { x: -1, y: 1 },
-            ],
-            edges: [
-              [0, 1],
-              [1, 2],
-              [2, 3],
-              [3, 0],
-            ],
-            label: "平行四边形",
+          parallelogram: (p) => {
+            const width = ensurePositive(p?.width, 4);
+            const height = ensurePositive(p?.height, 2);
+            const offset = ensurePositive(p?.offset, 1);
+            return {
+              points: [
+                { x: -width / 2, y: -height / 2 },
+                { x: width / 2, y: -height / 2 },
+                { x: width / 2 + offset, y: height / 2 },
+                { x: -width / 2 + offset, y: height / 2 },
+              ],
+              edges: [
+                [0, 1],
+                [1, 2],
+                [2, 3],
+                [3, 0],
+              ],
+              label: "平行四边形",
+            };
           },
-          trapezoid_isosceles: {
-            points: [
-              { x: -2.5, y: -1 },
-              { x: 2.5, y: -1 },
-              { x: 1.5, y: 1 },
-              { x: -1.5, y: 1 },
-            ],
-            edges: [
-              [0, 1],
-              [1, 2],
-              [2, 3],
-              [3, 0],
-            ],
-            label: "等腰梯形",
+          trapezoid_isosceles: (p) => {
+            const base = ensurePositive(p?.base ?? p?.width, 5);
+            const top = ensurePositive(p?.top, 3);
+            const height = ensurePositive(p?.height, 2);
+            const halfBase = base / 2;
+            const halfTop = top / 2;
+            return {
+              points: [
+                { x: -halfBase, y: -height / 2 },
+                { x: halfBase, y: -height / 2 },
+                { x: halfTop, y: height / 2 },
+                { x: -halfTop, y: height / 2 },
+              ],
+              edges: [
+                [0, 1],
+                [1, 2],
+                [2, 3],
+                [3, 0],
+              ],
+              label: "等腰梯形",
+            };
           },
-          trapezoid_right: {
-            points: [
-              { x: -2.5, y: -1 },
-              { x: 2.5, y: -1 },
-              { x: 2.5, y: 1 },
-              { x: -1.5, y: 1 },
-            ],
-            edges: [
-              [0, 1],
-              [1, 2],
-              [2, 3],
-              [3, 0],
-            ],
-            label: "直角梯形",
+          trapezoid_right: (p) => {
+            const base = ensurePositive(p?.base ?? p?.width, 5);
+            const top = ensurePositive(p?.top, 3);
+            const height = ensurePositive(p?.height, 2);
+            const halfBase = base / 2;
+            return {
+              points: [
+                { x: -halfBase, y: -height / 2 },
+                { x: halfBase, y: -height / 2 },
+                { x: halfBase, y: height / 2 },
+                { x: halfBase - top, y: height / 2 },
+              ],
+              edges: [
+                [0, 1],
+                [1, 2],
+                [2, 3],
+                [3, 0],
+              ],
+              label: "直角梯形",
+            };
           },
         };
 
-        const template = templates[templateKey];
-        if (!template) return { ok: false, message: "未知模板" };
+        const builder = builders[templateKey];
+        if (!builder) return { ok: false, message: "未知模板" };
+
+        const template = builder(params);
 
         const pointIds: string[] = [];
         for (const p of template.points) {

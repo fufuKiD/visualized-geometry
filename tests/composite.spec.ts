@@ -74,6 +74,20 @@ describe('Composite Shape (FR1.4)', () => {
       expect(Object.keys(store.scene.segments).length).toBe(4);
     });
 
+    it('矩形模板支持宽高参数', () => {
+      const store = useGeometryStore();
+      const res = store.createCompositeFromTemplate('rectangle', { width: 10, height: 2 });
+      expect(res.ok).toBe(true);
+
+      const points = Object.values(store.scene.points);
+      const xs = points.map((p) => p.x);
+      const ys = points.map((p) => p.y);
+      expect(Math.min(...xs)).toBeCloseTo(-5);
+      expect(Math.max(...xs)).toBeCloseTo(5);
+      expect(Math.min(...ys)).toBeCloseTo(-1);
+      expect(Math.max(...ys)).toBeCloseTo(1);
+    });
+
     it('创建等边三角形模板', () => {
       const store = useGeometryStore();
       const res = store.createCompositeFromTemplate('equilateral_triangle');
@@ -94,6 +108,24 @@ describe('Composite Shape (FR1.4)', () => {
       expect(cmp.templateKey).toBe('trapezoid_isosceles');
       expect(cmp.children.length).toBe(4);
       expect(Object.keys(store.scene.segments).length).toBe(4);
+    });
+
+    it('直角梯形模板支持参数', () => {
+      const store = useGeometryStore();
+      const res = store.createCompositeFromTemplate('trapezoid_right', {
+        base: 6,
+        top: 2,
+        height: 3,
+      });
+      expect(res.ok).toBe(true);
+
+      const points = Object.values(store.scene.points);
+      const xs = points.map((p) => p.x);
+      const ys = points.map((p) => p.y);
+      expect(Math.min(...xs)).toBeCloseTo(-3);
+      expect(Math.max(...xs)).toBeCloseTo(3);
+      expect(Math.min(...ys)).toBeCloseTo(-1.5);
+      expect(Math.max(...ys)).toBeCloseTo(1.5);
     });
 
     it('通过自定义点序列创建组合图形', () => {

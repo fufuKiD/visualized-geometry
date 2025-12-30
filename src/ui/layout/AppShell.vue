@@ -51,11 +51,53 @@
               class="w-full rounded-md border border-slate-700 px-2 py-1 text-[11px] text-slate-200 hover:bg-slate-800/60"
               @click="createTemplate(tpl.key)"
             >
-              {{ tpl.label }}
+              {{ tpl.label }}（默认参数）
             </button>
           </div>
 
-          <div class="mt-2 rounded-md border border-slate-800 bg-slate-900/70 p-2 space-y-2">
+          <div class="rounded-md border border-slate-800 bg-slate-900/70 p-2 space-y-2">
+            <div class="flex items-center justify-between text-xs text-slate-200">
+              <span>参数化模板</span>
+              <span class="text-[10px] text-slate-500">宽/高/边长可调</span>
+            </div>
+            <select
+              v-model="paramTemplateKey"
+              class="w-full rounded-md bg-slate-800/80 border border-slate-700 px-2 py-1 text-[11px] text-slate-100 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+            >
+              <option v-for="tpl in templateOptions" :key="tpl.key" :value="tpl.key">
+                {{ tpl.label }}
+              </option>
+            </select>
+            <div class="grid grid-cols-2 gap-2">
+              <label
+                v-for="field in activeParamFields"
+                :key="field.key"
+                class="flex flex-col gap-1 text-[11px] text-slate-200"
+              >
+                <span>{{ field.label }}</span>
+                <input
+                  v-model="paramInputs[field.key]"
+                  type="number"
+                  step="0.1"
+                  min="0.1"
+                  class="w-full rounded-md bg-slate-800/80 border border-slate-700 px-2 py-1 text-[11px] text-slate-100 placeholder-slate-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                  :placeholder="field.placeholder"
+                />
+              </label>
+            </div>
+            <button
+              type="button"
+              class="w-full rounded-md border border-indigo-500/70 bg-indigo-600/80 px-2 py-1 text-[11px] font-semibold text-white hover:bg-indigo-600"
+              @click="createTemplateWithParams"
+            >
+              按参数生成
+            </button>
+            <p class="text-[10px] leading-relaxed text-slate-500">
+              所有字段需为正数，未填则使用默认值。
+            </p>
+          </div>
+
+          <div class="rounded-md border border-slate-800 bg-slate-900/70 p-2 space-y-2">
             <div class="flex items-center justify-between text-xs text-slate-200">
               <span>自定义多边形</span>
               <span class="text-[10px] text-slate-500">输入坐标对</span>
@@ -104,6 +146,46 @@
               {{ tpl.label }}
             </button>
           </div>
+
+          <div class="px-3 pb-3 space-y-2">
+            <div class="text-[11px] font-semibold text-slate-200">参数化模板</div>
+            <select
+              v-model="paramTemplateKey"
+              class="w-full rounded-md bg-slate-800/80 border border-slate-700 px-2 py-1 text-[11px] text-slate-100 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+            >
+              <option v-for="tpl in templateOptions" :key="tpl.key" :value="tpl.key">
+                {{ tpl.label }}
+              </option>
+            </select>
+            <div class="grid grid-cols-2 gap-2">
+              <label
+                v-for="field in activeParamFields"
+                :key="field.key"
+                class="flex flex-col gap-1 text-[11px] text-slate-200"
+              >
+                <span>{{ field.label }}</span>
+                <input
+                  v-model="paramInputs[field.key]"
+                  type="number"
+                  step="0.1"
+                  min="0.1"
+                  class="w-full rounded-md bg-slate-800/80 border border-slate-700 px-2 py-1 text-[11px] text-slate-100 placeholder-slate-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                  :placeholder="field.placeholder"
+                />
+              </label>
+            </div>
+            <button
+              type="button"
+              class="w-full rounded-md border border-indigo-500/70 bg-indigo-600/80 px-2 py-1 text-[11px] font-semibold text-white hover:bg-indigo-600"
+              @click="createTemplateWithParams"
+            >
+              按参数生成
+            </button>
+            <p class="text-[10px] leading-relaxed text-slate-500">
+              所有字段需为正数，未填则使用默认值。
+            </p>
+          </div>
+
           <div class="px-3 pb-3 space-y-2">
             <div class="text-[11px] font-semibold text-slate-200">自定义多边形</div>
             <input
@@ -184,7 +266,7 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted, ref } from "vue";
+import { computed, onMounted, reactive, ref } from "vue";
 
 import CanvasView from "../../canvas/CanvasView.vue";
 import ModeSwitch from "../../components/ModeSwitch.vue";
@@ -222,6 +304,69 @@ const templateOptions: { key: TemplateKey; label: string }[] = [
 ];
 
 const customPointsInput = ref("-2,0; 2,0; 0,2.5");
+const paramTemplateKey = ref<TemplateKey>("rectangle");
+
+type ParamKey = "width" | "height" | "side" | "base" | "top" | "offset";
+type ParamInputs = Partial<Record<ParamKey, string>>;
+
+const paramInputs = reactive<ParamInputs>({
+  width: "4",
+  height: "2",
+  side: "3",
+  base: "5",
+  top: "3",
+  offset: "1",
+});
+
+const paramSchema: Record<TemplateKey, { fields: { key: ParamKey; label: string; placeholder: string }[] }> = {
+  right_triangle: {
+    fields: [
+      { key: "base", label: "底边", placeholder: "4" },
+      { key: "height", label: "高", placeholder: "2.5" },
+    ],
+  },
+  rectangle: {
+    fields: [
+      { key: "width", label: "宽", placeholder: "4" },
+      { key: "height", label: "高", placeholder: "2" },
+    ],
+  },
+  isosceles_triangle: {
+    fields: [
+      { key: "base", label: "底边", placeholder: "4" },
+      { key: "height", label: "高", placeholder: "2.5" },
+    ],
+  },
+  equilateral_triangle: {
+    fields: [{ key: "side", label: "边长", placeholder: "3" }],
+  },
+  square: {
+    fields: [{ key: "side", label: "边长", placeholder: "3" }],
+  },
+  parallelogram: {
+    fields: [
+      { key: "width", label: "底边", placeholder: "4" },
+      { key: "height", label: "高", placeholder: "2" },
+      { key: "offset", label: "偏移", placeholder: "1" },
+    ],
+  },
+  trapezoid_isosceles: {
+    fields: [
+      { key: "base", label: "下底", placeholder: "5" },
+      { key: "top", label: "上底", placeholder: "3" },
+      { key: "height", label: "高", placeholder: "2" },
+    ],
+  },
+  trapezoid_right: {
+    fields: [
+      { key: "base", label: "下底", placeholder: "5" },
+      { key: "top", label: "上底", placeholder: "3" },
+      { key: "height", label: "高", placeholder: "2" },
+    ],
+  },
+};
+
+const activeParamFields = computed(() => paramSchema[paramTemplateKey.value].fields);
 
 onMounted(() => {
   // ✅ 刷新/重开页面：自动恢复 lastOpened 或最新存档
@@ -233,6 +378,26 @@ onMounted(() => {
 
 function createTemplate(templateKey: TemplateKey) {
   geometry.createCompositeFromTemplate(templateKey);
+}
+
+function createTemplateWithParams() {
+  const fields = paramSchema[paramTemplateKey.value]?.fields ?? [];
+  const payload: Record<ParamKey, number> = {} as any;
+
+  for (const field of fields) {
+    const raw = paramInputs[field.key];
+    const n = Number(raw);
+    if (!Number.isFinite(n) || n <= 0) {
+      window.alert(`${field.label} 需为正数`);
+      return;
+    }
+    payload[field.key] = n;
+  }
+
+  const res = geometry.createCompositeFromTemplate(paramTemplateKey.value, payload);
+  if (!res.ok) {
+    window.alert(res.message ?? "创建组合图形失败");
+  }
 }
 
 type ParsedPointsResult =
