@@ -18,7 +18,7 @@
       ⚠️ 结果由模型生成，需人工确认。
     </div>
 
-    <div class="rounded border border-slate-700 bg-slate-900/60 p-2 text-xs flex flex-wrap gap-2 items-center">
+    <div class="rounded border border-slate-700 bg-slate-900/60 p-2 text-xs flex flex-wrap gap-3 items-center">
       <span class="text-slate-300">当前模式：</span>
       <span
         class="px-2 py-1 rounded bg-emerald-900/60 border border-emerald-700 text-emerald-100"
@@ -42,10 +42,18 @@
       <span class="text-slate-400" v-if="runtimeInfo.endpoint">
         目标：{{ runtimeInfo.endpoint }}
       </span>
+
+      <span class="text-slate-500" v-if="aiMeta.durationMs !== null">
+        最近一次耗时：{{ aiMeta.durationMs }} ms
+      </span>
     </div>
 
     <div class="rounded border border-slate-700 bg-slate-900/60 p-3 text-xs space-y-2">
-      <div class="text-slate-300 font-semibold">运行参数（当前会话）</div>
+      <div class="flex items-center justify-between">
+        <div class="text-slate-300 font-semibold">运行参数（当前会话）</div>
+        <button class="btn-secondary" @click="resetToDefaults">恢复默认</button>
+      </div>
+
       <label class="flex items-center gap-2">
         <input type="checkbox" :checked="aiOptions.allowMockFallback" @change="toggleFallback(($event.target as HTMLInputElement).checked)" />
         <span>允许接口失败时回退到 mock</span>
@@ -62,7 +70,10 @@
           @input="updateRetry(Number(($event.target as HTMLInputElement).value))"
         />
       </div>
-      <div class="text-slate-500">上述配置仅作用当前前端会话，可配合 .env 中的默认值使用。</div>
+      <div class="text-slate-500 space-y-1">
+        <div>上述配置会保存在浏览器 localStorage（刷新后仍生效）。</div>
+        <div>默认值：允许回退 {{ aiOptionsDefaults.allowMockFallback ? "开" : "关" }}，最大重试 {{ aiOptionsDefaults.maxRetry }} 次</div>
+      </div>
     </div>
 
     <!-- Question -->
@@ -73,6 +84,12 @@
         class="w-full rounded border border-slate-700 bg-slate-950/40 px-2 py-1 text-xs text-slate-200 outline-none focus:border-slate-500"
         placeholder="例如：哪些线段可能等长？/ 这图有什么确定关系？"
       />
+      <div class="flex flex-wrap gap-2 text-xs">
+        <button class="btn-secondary" @click="fillSampleQuestion">填充示例问题</button>
+        <button class="btn-secondary" @click="appendSampleScene">追加示例场景</button>
+        <span class="text-emerald-200" v-if="sampleSceneMessage">{{ sampleSceneMessage }}</span>
+        <span class="text-rose-200" v-else-if="sampleSceneError">{{ sampleSceneError }}</span>
+      </div>
     </div>
 
     <!-- 上下文 -->
@@ -83,7 +100,7 @@
     </div>
 
     <!-- 错误 -->
-    <div v-if="aiError" class="rounded border border-rose-700 bg-rose-900/20 p-2 text-xs text-rose-200">
+    <div v-if="aiError" class="rounded border border-rose-700 bg-rose-900/20 p-2 text-xs text-rose-200 whitespace-pre-wrap">
       {{ aiError }}
     </div>
 
@@ -184,6 +201,13 @@ const aiResult = computed(() => geometry.aiResult);
 const aiError = computed(() => geometry.aiError);
 const runtimeInfo = computed(() => getReasonerRuntimeInfo());
 const aiOptions = computed(() => geometry.aiOptions);
+const aiOptionsDefaults = computed(() => geometry.aiOptionsDefaults);
+const aiMeta = computed(() => geometry.aiMeta);
+
+const sampleSceneMessage = ref("");
+const sampleSceneError = ref("");
+
+const SAMPLE_QUESTION = "请判断三角形 ABC 的哪些边可能等长或垂直，并给出理由。";
 
 // 选中的 AI relation（用 rel.id 做 key，避免 index 变化问题）
 const selectedRelIds = ref<Set<string>>(new Set());
@@ -237,6 +261,25 @@ function toggleFallback(val: boolean) {
 function updateRetry(val: number) {
   if (!Number.isFinite(val)) return;
   geometry.setAIOptions({ maxRetry: Math.max(1, Math.floor(val)) });
+}
+
+function resetToDefaults() {
+  geometry.resetAIOptionsToDefaults();
+}
+
+function fillSampleQuestion() {
+  question.value = SAMPLE_QUESTION;
+}
+
+function appendSampleScene() {
+  sampleSceneMessage.value = "";
+  sampleSceneError.value = "";
+  const res = geometry.appendSampleSceneForAI();
+  if (res.ok) {
+    sampleSceneMessage.value = res.message ?? "已追加示例场景";
+  } else {
+    sampleSceneError.value = res.message ?? "追加示例场景失败";
+  }
 }
 </script>
 

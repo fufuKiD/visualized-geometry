@@ -17,7 +17,12 @@ import {
 
 // ✅ FR8 imports
 import { exportSceneV1 } from "@/ai/exportScene";
-import { runReasoningWithFallback } from "@/ai/reasoner";
+import {
+  getApiConfig,
+  getReasonerRuntimeInfo,
+  ReasonerApiError,
+  runReasoningWithFallback,
+} from "@/ai/reasoner";
 import type {
   ReasoningRequestV1,
   ReasoningResultV1,
@@ -149,6 +154,31 @@ function safeClearLastOpened() {
   }
 }
 
+const AI_OPTIONS_KEY = "vg:ai_options:v1";
+
+type AiOptions = { allowMockFallback: boolean; maxRetry: number };
+
+function readAiOptionsFromStorage(defaults: AiOptions): AiOptions {
+  try {
+    const raw = localStorage.getItem(AI_OPTIONS_KEY);
+    if (!raw) return defaults;
+    const parsed = JSON.parse(raw);
+    const allowMockFallback = typeof parsed.allowMockFallback === "boolean" ? parsed.allowMockFallback : defaults.allowMockFallback;
+    const maxRetry = Number.isFinite(parsed.maxRetry) && parsed.maxRetry > 0 ? Math.floor(parsed.maxRetry) : defaults.maxRetry;
+    return { allowMockFallback, maxRetry };
+  } catch {
+    return defaults;
+  }
+}
+
+function persistAiOptions(options: AiOptions) {
+  try {
+    localStorage.setItem(AI_OPTIONS_KEY, JSON.stringify(options));
+  } catch {
+    // ignore
+  }
+}
+
 // ✅ Export JSON 版本
 const VG_EXPORT_V1 = "VG_SCENE_EXPORT_V1";
 
@@ -185,6 +215,8 @@ function deriveCountersFromScene(scene: GeometryScene): { nextIdCounter: number;
 // ---- 工具类型：点 / 线段 / 圆 ----
 export type GeometryTool = "point" | "segment" | "circle";
 
+const API_DEFAULTS = getApiConfig();
+
 export const useGeometryStore = defineStore("geometry", {
   state: () => ({
     scene: createEmptyScene(),
@@ -201,9 +233,19 @@ export const useGeometryStore = defineStore("geometry", {
     aiStatus: "idle" as "idle" | "pending" | "success" | "error",
     aiResult: null as ReasoningResultV1 | null,
     aiError: null as string | null,
-    aiOptions: {
-      allowMockFallback: true,
-      maxRetry: 1,
+    aiOptionsDefaults: {
+      allowMockFallback: API_DEFAULTS.allowMockFallback,
+      maxRetry: API_DEFAULTS.maxRetry,
+    } as AiOptions,
+    aiOptions: readAiOptionsFromStorage({
+      allowMockFallback: API_DEFAULTS.allowMockFallback,
+      maxRetry: API_DEFAULTS.maxRetry,
+    }),
+    aiMeta: {
+      durationMs: null as number | null,
+      endpoint: getReasonerRuntimeInfo().endpoint ?? null,
+      mode: getReasonerRuntimeInfo().mode,
+      usedMock: null as boolean | null,
     },
   }),
 
@@ -709,6 +751,7 @@ export const useGeometryStore = defineStore("geometry", {
       this.aiStatus = "idle";
       this.aiResult = null;
       this.aiError = null;
+      this.aiMeta = { durationMs: null, endpoint: getReasonerRuntimeInfo().endpoint ?? null, mode: getReasonerRuntimeInfo().mode, usedMock: null };
 
       this.bumpSceneRevision();
     },
@@ -800,24 +843,71 @@ export const useGeometryStore = defineStore("geometry", {
     // ----------------------------
     // ✅ FR8 actions
     // ----------------------------
+    appendSampleSceneForAI(): StorageResult {
+      try {
+        const pA = this.addPointFromInput("-2", "0");
+        if (!pA.ok || !pA.pointId) throw new Error(pA.message ?? "示例点 A 创建失败");
+
+        const pB = this.addPointFromInput("2", "0");
+        if (!pB.ok || !pB.pointId) throw new Error(pB.message ?? "示例点 B 创建失败");
+
+        const pC = this.addPointFromInput("0", "1.5");
+        if (!pC.ok || !pC.pointId) throw new Error(pC.message ?? "示例点 C 创建失败");
+
+        const sAB = this.addSegmentBetweenPoints(pA.pointId, pB.pointId);
+        if (!sAB.ok) throw new Error(sAB.message ?? "示例线段 AB 创建失败");
+
+        const sAC = this.addSegmentBetweenPoints(pA.pointId, pC.pointId);
+        if (!sAC.ok) throw new Error(sAC.message ?? "示例线段 AC 创建失败");
+
+        const sBC = this.addSegmentBetweenPoints(pB.pointId, pC.pointId);
+        if (!sBC.ok) throw new Error(sBC.message ?? "示例线段 BC 创建失败");
+
+        this.recomputeDeterministicRelations();
+        this.bumpSceneRevision();
+        return { ok: true, message: "已追加示例三角形场景" };
+      } catch (e: any) {
+        return { ok: false, message: e?.message ?? "追加示例场景失败" };
+      }
+    },
+
     clearAIResult() {
       this.aiStatus = "idle";
       this.aiResult = null;
       this.aiError = null;
+      this.aiMeta = { ...this.aiMeta, durationMs: null, usedMock: null };
     },
 
-    setAIOptions(partial: Partial<{ allowMockFallback: boolean; maxRetry: number }>) {
+    setAIOptions(partial: Partial<AiOptions>) {
+      const next: AiOptions = { ...this.aiOptions };
+
       if (typeof partial.allowMockFallback === "boolean") {
-        this.aiOptions.allowMockFallback = partial.allowMockFallback;
+        next.allowMockFallback = partial.allowMockFallback;
       }
-      if (typeof partial.maxRetry === "number" && Number.isFinite(partial.maxRetry) && partial.maxRetry > 0) {
-        this.aiOptions.maxRetry = Math.floor(partial.maxRetry);
+
+      if (typeof partial.maxRetry === "number") {
+        const value = Math.floor(partial.maxRetry);
+        if (Number.isFinite(value) && value > 0) {
+          next.maxRetry = value;
+        }
       }
+
+      this.aiOptions = next;
+      persistAiOptions(next);
+    },
+
+    resetAIOptionsToDefaults() {
+      this.aiOptions = { ...this.aiOptionsDefaults };
+      persistAiOptions(this.aiOptions);
     },
 
     async runAIReasoning(question?: string) {
       this.aiStatus = "pending";
       this.aiError = null;
+      this.aiMeta = { ...this.aiMeta, durationMs: null, usedMock: null };
+
+      const runtime = getReasonerRuntimeInfo();
+      const startedAt = typeof performance !== "undefined" ? performance.now() : null;
 
       try {
         const req: ReasoningRequestV1 = {
@@ -831,9 +921,26 @@ export const useGeometryStore = defineStore("geometry", {
           maxRetry: this.aiOptions.maxRetry,
         });
         this.aiStatus = "success";
+
+        const durationMs = startedAt !== null ? Math.round(performance.now() - startedAt) : null;
+        this.aiMeta = {
+          durationMs,
+          endpoint: runtime.endpoint ?? null,
+          mode: runtime.mode,
+          usedMock: runtime.mode === "mock" || runtime.mode === "mock-only" ? true : runtime.mode === "api" ? false : null,
+        };
       } catch (e: any) {
         this.aiStatus = "error";
-        this.aiError = e?.message ?? String(e);
+        const statusText = e instanceof ReasonerApiError || e?.status ? `状态 ${e.status}${e.statusText ? ` ${e.statusText}` : ""}` : "";
+        const body = e?.bodySnippet ? ` | body: ${e.bodySnippet}` : "";
+        const merged = e?.message ?? String(e);
+        this.aiError = `${merged}${statusText || body ? ` (${[statusText, body].filter(Boolean).join("")})` : ""}`;
+        this.aiMeta = {
+          durationMs: null,
+          endpoint: runtime.endpoint ?? null,
+          mode: runtime.mode,
+          usedMock: null,
+        };
       }
     },
 

@@ -50,9 +50,20 @@ function resolveEndpoint(env: Record<string, any>): string | undefined {
   }
 }
 
-function getApiConfig(): ApiConfig {
-  // 优先 import.meta.env，其次回退到 process.env，方便测试和非 Vite 环境
-  const env = ((import.meta as any)?.env ?? process.env ?? {}) as Record<string, any>;
+export class ReasonerApiError extends Error {
+  status?: number;
+  statusText?: string;
+  bodySnippet?: string;
+  endpoint?: string;
+}
+
+export function getApiConfig(): ApiConfig {
+  // 优先 import.meta.env，其次仅在存在时回退 process.env（避免浏览器无 process 时报错）
+  const env = (
+    (typeof import.meta !== "undefined" ? (import.meta as any)?.env : undefined) ??
+    (typeof process !== "undefined" ? (process as any).env : undefined) ??
+    {}
+  ) as Record<string, any>;
 
   const timeoutRaw = env.VITE_REASON_API_TIMEOUT_MS as string | number | undefined;
   const timeout = Number(timeoutRaw);
@@ -145,7 +156,20 @@ export async function runReasoningViaApi(
       }, timeoutMs);
 
       if (!resp.ok) {
-        throw new Error(`推理接口返回异常: ${resp.status} ${resp.statusText}`);
+        let bodySnippet = "";
+        try {
+          bodySnippet = (await resp.text()).slice(0, 200);
+        } catch {
+          // ignore body read errors
+        }
+        const err = new ReasonerApiError(
+          `推理接口返回异常: ${resp.status} ${resp.statusText}${bodySnippet ? ` | body: ${bodySnippet}` : ""}`
+        );
+        err.status = resp.status;
+        err.statusText = resp.statusText;
+        err.bodySnippet = bodySnippet;
+        err.endpoint = endpoint;
+        throw err;
       }
 
       const json = await resp.json();
