@@ -38,23 +38,47 @@
         <div class="flex-1 flex flex-col items-center py-3">
           <GeometryToolSelector orientation="vertical" />
         </div>
-        <div class="px-3 pb-3 text-[11px] text-slate-300 space-y-2 w-full">
-          <div class="text-xs font-semibold text-slate-200">组合模板</div>
-          <div class="flex flex-col gap-2">
+        <div class="px-3 pb-3 text-[11px] text-slate-300 space-y-3 w-full">
+          <div class="flex items-center justify-between">
+            <div class="text-xs font-semibold text-slate-200">组合模板</div>
+            <div class="text-[10px] text-indigo-300">多边形 & 平行系</div>
+          </div>
+          <div class="grid grid-cols-1 gap-2">
             <button
+              v-for="tpl in templateOptions"
+              :key="tpl.key"
               type="button"
               class="w-full rounded-md border border-slate-700 px-2 py-1 text-[11px] text-slate-200 hover:bg-slate-800/60"
-              @click="createTemplate('right_triangle')"
+              @click="createTemplate(tpl.key)"
             >
-              三角形模板
+              {{ tpl.label }}
             </button>
-            <button
-              type="button"
-              class="w-full rounded-md border border-slate-700 px-2 py-1 text-[11px] text-slate-200 hover:bg-slate-800/60"
-              @click="createTemplate('rectangle')"
-            >
-              矩形模板
-            </button>
+          </div>
+
+          <div class="mt-2 rounded-md border border-slate-800 bg-slate-900/70 p-2 space-y-2">
+            <div class="flex items-center justify-between text-xs text-slate-200">
+              <span>自定义多边形</span>
+              <span class="text-[10px] text-slate-500">输入坐标对</span>
+            </div>
+            <input
+              v-model="customPointsInput"
+              type="text"
+              class="w-full rounded-md bg-slate-800/80 border border-slate-700 px-2 py-1 text-[11px] text-slate-100 placeholder-slate-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+              placeholder="-2,0; 2,0; 0,2.5"
+              @keyup.enter="createCustomComposite"
+            />
+            <div class="flex items-start justify-between gap-2">
+              <p class="text-[10px] leading-relaxed text-slate-500">
+                以分号分隔点，逗号分隔坐标；至少三个点会自动闭合轮廓。
+              </p>
+              <button
+                type="button"
+                class="whitespace-nowrap rounded-md border border-indigo-500/70 bg-indigo-600/80 px-2 py-1 text-[11px] font-semibold text-white hover:bg-indigo-600"
+                @click="createCustomComposite"
+              >
+                生成
+              </button>
+            </div>
           </div>
         </div>
       </aside>
@@ -71,19 +95,34 @@
 
           <div class="px-3 py-2 grid grid-cols-2 gap-2 text-[11px]">
             <button
+              v-for="tpl in templateOptions"
+              :key="tpl.key"
               type="button"
               class="rounded-md border border-slate-700 px-2 py-1 text-slate-200 hover:bg-slate-800/60"
-              @click="createTemplate('right_triangle')"
+              @click="createTemplate(tpl.key)"
             >
-              三角形模板
+              {{ tpl.label }}
             </button>
+          </div>
+          <div class="px-3 pb-3 space-y-2">
+            <div class="text-[11px] font-semibold text-slate-200">自定义多边形</div>
+            <input
+              v-model="customPointsInput"
+              type="text"
+              class="w-full rounded-md bg-slate-800/80 border border-slate-700 px-2 py-1 text-[11px] text-slate-100 placeholder-slate-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+              placeholder="-2,0; 2,0; 0,2.5"
+              @keyup.enter="createCustomComposite"
+            />
             <button
               type="button"
-              class="rounded-md border border-slate-700 px-2 py-1 text-slate-200 hover:bg-slate-800/60"
-              @click="createTemplate('rectangle')"
+              class="w-full rounded-md border border-indigo-500/70 bg-indigo-600/80 px-2 py-1 text-[11px] font-semibold text-white hover:bg-indigo-600"
+              @click="createCustomComposite"
             >
-              矩形模板
+              生成组合图形
             </button>
+            <p class="text-[10px] leading-relaxed text-slate-500">
+              示例：-2,0; 2,0; 0,2.5; -1,1.5
+            </p>
           </div>
         </div>
       </section>
@@ -145,7 +184,7 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted } from "vue";
+import { onMounted, ref } from "vue";
 
 import CanvasView from "../../canvas/CanvasView.vue";
 import ModeSwitch from "../../components/ModeSwitch.vue";
@@ -161,6 +200,29 @@ import { useGeometryStore } from "@/stores/geometry";
 const ui = useUiStore();
 const geometry = useGeometryStore();
 
+type TemplateKey =
+  | "right_triangle"
+  | "rectangle"
+  | "isosceles_triangle"
+  | "equilateral_triangle"
+  | "square"
+  | "parallelogram"
+  | "trapezoid_isosceles"
+  | "trapezoid_right";
+
+const templateOptions: { key: TemplateKey; label: string }[] = [
+  { key: "right_triangle", label: "直角三角形" },
+  { key: "isosceles_triangle", label: "等腰三角形" },
+  { key: "equilateral_triangle", label: "等边三角形" },
+  { key: "rectangle", label: "矩形" },
+  { key: "square", label: "正方形" },
+  { key: "parallelogram", label: "平行四边形" },
+  { key: "trapezoid_isosceles", label: "等腰梯形" },
+  { key: "trapezoid_right", label: "直角梯形" },
+];
+
+const customPointsInput = ref("-2,0; 2,0; 0,2.5");
+
 onMounted(() => {
   // ✅ 刷新/重开页面：自动恢复 lastOpened 或最新存档
   const res = geometry.loadLastOpenedOrLatest();
@@ -169,8 +231,49 @@ onMounted(() => {
   // console.log("[VG] auto-restore:", res);
 });
 
-function createTemplate(templateKey: "right_triangle" | "rectangle") {
+function createTemplate(templateKey: TemplateKey) {
   geometry.createCompositeFromTemplate(templateKey);
+}
+
+type ParsedPointsResult =
+  | { ok: true; points: { x: number; y: number }[] }
+  | { ok: false; message: string };
+
+function parseCustomPoints(raw: string): ParsedPointsResult {
+  const trimmed = raw.trim();
+  if (!trimmed) return { ok: false, message: "请先输入坐标" };
+
+  const parts = trimmed.split(/[;\n]+/).map((p) => p.trim()).filter(Boolean);
+  if (parts.length < 3) return { ok: false, message: "至少需要三个点" };
+
+  const points: { x: number; y: number }[] = [];
+  for (const part of parts) {
+    const [xs, ys] = part.split(",").map((s) => s.trim());
+    const x = Number(xs);
+    const y = Number(ys);
+    if (!Number.isFinite(x) || !Number.isFinite(y)) {
+      return { ok: false, message: `坐标格式有误：${part}` };
+    }
+    points.push({ x, y });
+  }
+
+  return { ok: true, points };
+}
+
+function createCustomComposite() {
+  const parsed = parseCustomPoints(customPointsInput.value);
+  if (!parsed.ok) {
+    window.alert(parsed.message);
+    return;
+  }
+
+  const res = geometry.createCompositeFromPoints(parsed.points, "custom_polygon");
+  if (!res.ok) {
+    window.alert(res.message ?? "创建组合图形失败");
+    return;
+  }
+
+  customPointsInput.value = "";
 }
 </script>
 

@@ -844,39 +844,175 @@ export const useGeometryStore = defineStore("geometry", {
     // ----------------------------
     // ✅ FR8 actions
     // ----------------------------
-    createCompositeFromTemplate(templateKey: "right_triangle" | "rectangle"): StorageResult {
+    createCompositeFromPoints(points: { x: number; y: number }[], templateKey?: string): StorageResult {
+      try {
+        if (!Array.isArray(points) || points.length < 3) {
+          return { ok: false, message: "至少需要 3 个点" };
+        }
+
+        const format = (n: number) => n.toFixed(3);
+
+        const pointIds: string[] = [];
+        for (const p of points) {
+          const res = this.addPointFromInput(format(p.x), format(p.y));
+          if (!res.ok || !res.pointId) throw new Error(res.message ?? "点创建失败");
+          pointIds.push(res.pointId);
+        }
+
+        const segmentIds: string[] = [];
+        for (let i = 0; i < pointIds.length; i++) {
+          const a = pointIds[i];
+          const b = pointIds[(i + 1) % pointIds.length];
+          const segRes = this.addSegmentBetweenPoints(a, b);
+          if (!segRes.ok || !segRes.segmentId) throw new Error(segRes.message ?? "线段创建失败");
+          segmentIds.push(segRes.segmentId);
+        }
+
+        const composite = createComposite({
+          children: segmentIds,
+          templateKey,
+        });
+
+        this.scene.composites[composite.id] = composite;
+        this.selectedId = composite.id;
+        this.recomputeDeterministicRelations();
+        this.bumpSceneRevision();
+
+        return { ok: true, id: composite.id, message: "已创建组合图形" };
+      } catch (e: any) {
+        return { ok: false, message: e?.message ?? "创建组合图形失败" };
+      }
+    },
+
+    createCompositeFromTemplate(templateKey: "right_triangle" | "rectangle" | "isosceles_triangle" | "equilateral_triangle" | "square" | "parallelogram" | "trapezoid_isosceles" | "trapezoid_right"): StorageResult {
       try {
         const format = (n: number) => n.toFixed(3);
 
-        const template = templateKey === "rectangle"
-          ? {
-              points: [
-                { x: -2, y: -1 },
-                { x: 2, y: -1 },
-                { x: 2, y: 1 },
-                { x: -2, y: 1 },
-              ],
-              edges: [
-                [0, 1],
-                [1, 2],
-                [2, 3],
-                [3, 0],
-              ],
-              label: "矩形模板",
-            }
-          : {
-              points: [
-                { x: -2, y: 0 },
-                { x: 2, y: 0 },
-                { x: 0, y: 2.5 },
-              ],
-              edges: [
-                [0, 1],
-                [1, 2],
-                [2, 0],
-              ],
-              label: "三角形模板",
-            };
+        type TemplateDef = {
+          points: { x: number; y: number }[];
+          edges: [number, number][];
+          label: string;
+        };
+
+        const templates: Record<string, TemplateDef> = {
+          right_triangle: {
+            points: [
+              { x: -2, y: 0 },
+              { x: 2, y: 0 },
+              { x: 0, y: 2.5 },
+            ],
+            edges: [
+              [0, 1],
+              [1, 2],
+              [2, 0],
+            ],
+            label: "直角三角形",
+          },
+          rectangle: {
+            points: [
+              { x: -2, y: -1 },
+              { x: 2, y: -1 },
+              { x: 2, y: 1 },
+              { x: -2, y: 1 },
+            ],
+            edges: [
+              [0, 1],
+              [1, 2],
+              [2, 3],
+              [3, 0],
+            ],
+            label: "矩形",
+          },
+          isosceles_triangle: {
+            points: [
+              { x: -2, y: 0 },
+              { x: 2, y: 0 },
+              { x: 0, y: 2.5 },
+            ],
+            edges: [
+              [0, 1],
+              [1, 2],
+              [2, 0],
+            ],
+            label: "等腰三角形",
+          },
+          equilateral_triangle: {
+            points: [
+              { x: -1.732, y: -1 },
+              { x: 1.732, y: -1 },
+              { x: 0, y: 2 },
+            ],
+            edges: [
+              [0, 1],
+              [1, 2],
+              [2, 0],
+            ],
+            label: "等边三角形",
+          },
+          square: {
+            points: [
+              { x: -1.5, y: -1.5 },
+              { x: 1.5, y: -1.5 },
+              { x: 1.5, y: 1.5 },
+              { x: -1.5, y: 1.5 },
+            ],
+            edges: [
+              [0, 1],
+              [1, 2],
+              [2, 3],
+              [3, 0],
+            ],
+            label: "正方形",
+          },
+          parallelogram: {
+            points: [
+              { x: -2, y: -1 },
+              { x: 2, y: -1 },
+              { x: 3, y: 1 },
+              { x: -1, y: 1 },
+            ],
+            edges: [
+              [0, 1],
+              [1, 2],
+              [2, 3],
+              [3, 0],
+            ],
+            label: "平行四边形",
+          },
+          trapezoid_isosceles: {
+            points: [
+              { x: -2.5, y: -1 },
+              { x: 2.5, y: -1 },
+              { x: 1.5, y: 1 },
+              { x: -1.5, y: 1 },
+            ],
+            edges: [
+              [0, 1],
+              [1, 2],
+              [2, 3],
+              [3, 0],
+            ],
+            label: "等腰梯形",
+          },
+          trapezoid_right: {
+            points: [
+              { x: -2.5, y: -1 },
+              { x: 2.5, y: -1 },
+              { x: 2.5, y: 1 },
+              { x: -1.5, y: 1 },
+            ],
+            edges: [
+              [0, 1],
+              [1, 2],
+              [2, 3],
+              [3, 0],
+            ],
+            label: "直角梯形",
+          },
+        };
+
+        const template = templates[templateKey];
+        if (!template) return { ok: false, message: "未知模板" };
 
         const pointIds: string[] = [];
         for (const p of template.points) {

@@ -73,5 +73,50 @@ describe('Composite Shape (FR1.4)', () => {
       expect(Object.keys(store.scene.points).length).toBe(4);
       expect(Object.keys(store.scene.segments).length).toBe(4);
     });
+
+    it('创建等边三角形模板', () => {
+      const store = useGeometryStore();
+      const res = store.createCompositeFromTemplate('equilateral_triangle');
+      expect(res.ok).toBe(true);
+
+      const cmp = store.scene.composites[res.id as string];
+      expect(cmp.templateKey).toBe('equilateral_triangle');
+      expect(cmp.children.length).toBe(3);
+      expect(Object.keys(store.scene.points).length).toBe(3);
+    });
+
+    it('创建等腰梯形模板', () => {
+      const store = useGeometryStore();
+      const res = store.createCompositeFromTemplate('trapezoid_isosceles');
+      expect(res.ok).toBe(true);
+
+      const cmp = store.scene.composites[res.id as string];
+      expect(cmp.templateKey).toBe('trapezoid_isosceles');
+      expect(cmp.children.length).toBe(4);
+      expect(Object.keys(store.scene.segments).length).toBe(4);
+    });
+
+    it('通过自定义点序列创建组合图形', () => {
+      const store = useGeometryStore();
+      const res = store.createCompositeFromPoints([
+        { x: -2, y: 0 },
+        { x: 2, y: 0 },
+        { x: 2, y: 2 },
+        { x: -1, y: 2 },
+      ], 'custom_polygon');
+
+      expect(res.ok).toBe(true);
+      const cmp = store.scene.composites[res.id as string];
+      expect(cmp.children.length).toBe(4);
+      expect(Object.keys(store.scene.points).length).toBe(4);
+      expect(Object.keys(store.scene.segments).length).toBe(4);
+    });
+
+    it('自定义点序列不足三个点时返回错误', () => {
+      const store = useGeometryStore();
+      const res = store.createCompositeFromPoints([{ x: 0, y: 0 }, { x: 1, y: 1 }]);
+      expect(res.ok).toBe(false);
+      expect(res.message).toContain('至少需要 3 个点');
+    });
   });
 });
