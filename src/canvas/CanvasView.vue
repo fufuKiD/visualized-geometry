@@ -206,8 +206,19 @@ function handleDeleteSelected() {
   renderAll();
 }
 
-function handlePointerDownDefault(evt: PointerEvent, screenPos: Vec2) {
-  const hit = hitTestScene(geometryStore.scene, viewState, screenPos);
+function selectHit(hit: ReturnType<typeof hitTestScene>) {
+  if (!hit) return false;
+
+  selectionState.selectedIds.clear();
+  selectionState.selectedIds.add(hit.id);
+  geometryStore.setSelectedId(hit.id);
+  selectionState.hoveredId = hit.id;
+  renderAll();
+  return true;
+}
+
+function handlePointerDownDefault(evt: PointerEvent, screenPos: Vec2, preHit?: ReturnType<typeof hitTestScene>) {
+  const hit = preHit ?? hitTestScene(geometryStore.scene, viewState, screenPos);
 
   if (hit) {
     if (hit.kind === "point") {
@@ -246,9 +257,14 @@ function handlePointerDownDefault(evt: PointerEvent, screenPos: Vec2) {
   renderAll();
 }
 
-function handlePointerDownSegment(screenPos: Vec2) {
-  const hit = hitTestScene(geometryStore.scene, viewState, screenPos);
-  if (!hit || hit.kind !== "point") return;
+function handlePointerDownSegment(screenPos: Vec2, preHit?: ReturnType<typeof hitTestScene>) {
+  const hit = preHit ?? hitTestScene(geometryStore.scene, viewState, screenPos);
+  if (!hit) return;
+
+  if (hit.kind !== "point") {
+    selectHit(hit);
+    return;
+  }
 
   const pointId = hit.id;
 
@@ -287,9 +303,14 @@ function handlePointerDownSegment(screenPos: Vec2) {
   renderAll();
 }
 
-function handlePointerDownCircle(screenPos: Vec2) {
-  const hit = hitTestScene(geometryStore.scene, viewState, screenPos);
-  if (!hit || hit.kind !== "point") return;
+function handlePointerDownCircle(screenPos: Vec2, preHit?: ReturnType<typeof hitTestScene>) {
+  const hit = preHit ?? hitTestScene(geometryStore.scene, viewState, screenPos);
+  if (!hit) return;
+
+  if (hit.kind !== "point") {
+    selectHit(hit);
+    return;
+  }
 
   const pointId = hit.id;
 
@@ -375,6 +396,7 @@ function onPointerDown(evt: PointerEvent) {
 
   syncCanvasSize(canvas);
   const screenPos = getCanvasScreenPos(evt, canvas);
+  const preHit = hitTestScene(geometryStore.scene, viewState, screenPos);
 
   // ✅ 右键拖拽：直接平移（优先级最高）
   if (isRight) {
@@ -389,10 +411,10 @@ function onPointerDown(evt: PointerEvent) {
   }
 
   const tool = geometryStore.currentTool;
-  if (tool === "segment") return handlePointerDownSegment(screenPos);
-  if (tool === "circle") return handlePointerDownCircle(screenPos);
+  if (tool === "segment") return handlePointerDownSegment(screenPos, preHit);
+  if (tool === "circle") return handlePointerDownCircle(screenPos, preHit);
 
-  handlePointerDownDefault(evt, screenPos);
+  handlePointerDownDefault(evt, screenPos, preHit);
 }
 
 // 移动：平移时不做 hover/hitTest（小优化）

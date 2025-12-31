@@ -73,6 +73,15 @@ function relationAnchorWorld(scene: GeometryScene, rel: any): { x: number; y: nu
   };
 }
 
+function relationMarkerOffset(relId: string): { x: number; y: number } {
+  if (!relId) return { x: 0, y: 0 };
+  let hash = 0;
+  for (let i = 0; i < relId.length; i++) hash = (hash * 31 + relId.charCodeAt(i)) | 0;
+  const angle = (Math.abs(hash) % 360) * (Math.PI / 180);
+  const r = 12;
+  return { x: Math.cos(angle) * r, y: Math.sin(angle) * r };
+}
+
 export function drawRelation(
   ctx: CanvasRenderingContext2D,
   rel: any,
@@ -83,9 +92,11 @@ export function drawRelation(
   const anchorW = relationAnchorWorld(scene, rel);
   if (!anchorW) return;
 
-  const sp = worldToScreen(view, anchorW);
-
   const id = String(rel?.id ?? "");
+  const sp = worldToScreen(view, anchorW);
+  const jitter = relationMarkerOffset(id);
+  sp.x += jitter.x;
+  sp.y += jitter.y;
   const isSelected = id && selection.selectedIds.has(id);
   const isHovered = id && selection.hoveredId === id;
 
@@ -110,7 +121,7 @@ export function drawRelation(
   roundRectPath(ctx, x, y, w, h, 8);
   ctx.fill();
 
-  ctx.lineWidth = isSelected ? 2.5 : 1.5;
+  ctx.lineWidth = isSelected ? 3 : isHovered ? 2.25 : 1.5;
   ctx.strokeStyle = isSelected ? "#2563eb" : isHovered ? "#f59e0b" : "#111827";
   ctx.stroke();
 

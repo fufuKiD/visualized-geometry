@@ -27,18 +27,19 @@
     </header>
 
     <!-- 主体区域：左工具栏 + 中间 Canvas + 右属性面板 -->
-    <main class="flex-1 flex overflow-hidden">
+    <main class="flex-1 flex overflow-hidden min-h-0">
       <!-- 左侧工具栏 -->
       <aside
-        class="hidden sm:flex w-72 md:w-80 flex-col border-r border-slate-800 bg-slate-900/95"
+        class="hidden sm:flex w-72 md:w-80 flex-col border-r border-slate-800 bg-slate-900/95 overflow-y-auto min-h-0"
       >
-        <div class="px-3 py-2 text-[11px] font-semibold tracking-wide text-slate-400">
-          工具
-        </div>
-        <div class="flex-1 flex flex-col items-center py-3">
-          <GeometryToolSelector orientation="vertical" />
-        </div>
-        <div class="px-3 pb-3 text-[11px] text-slate-300 space-y-3 w-full">
+        <div class="flex-1 flex flex-col min-h-0">
+          <div class="px-3 py-2 text-[11px] font-semibold tracking-wide text-slate-400">
+            工具
+          </div>
+          <div class="flex flex-col items-center py-3">
+            <GeometryToolSelector orientation="vertical" />
+          </div>
+          <div class="px-3 pb-3 text-[11px] text-slate-300 space-y-3 w-full flex-1 overflow-y-auto">
           <div class="flex items-center justify-between">
             <div class="text-xs font-semibold text-slate-200">组合模板</div>
             <div class="text-[10px] text-indigo-300">多边形 & 平行系</div>
@@ -129,10 +130,11 @@
             </div>
           </div>
         </div>
+        </div>
       </aside>
 
       <!-- 中间 Canvas -->
-      <section class="flex-1 relative bg-slate-900">
+      <section class="flex-1 relative bg-slate-900 min-h-0">
         <CanvasView class="w-full h-full" />
 
         <!-- 小屏：底部工具栏 -->

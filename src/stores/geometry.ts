@@ -677,9 +677,22 @@ export const useGeometryStore = defineStore("geometry", {
       }
 
       const deterministicByKey: Record<string, Relation> = {};
+      const deterministicById: Record<string, Relation> = {};
       const upsertDeterministic = (rel: Relation) => {
         const key = relationKey(rel.relationType, rel.entityIds);
-        deterministicByKey[key] = rel;
+        const existing = deterministicByKey[key];
+        const id = existing?.id ?? rel.id ?? key; // 让 id 与 key 稳定对齐，便于选中/面板查找
+
+        const next: Relation = {
+          ...existing,
+          ...rel,
+          id,
+          relationType: rel.relationType,
+          entityIds: rel.entityIds,
+        };
+
+        deterministicByKey[key] = next;
+        deterministicById[id] = next;
       };
 
       const basics: BasicRelation[] = detectDeterministicRelations(this.scene);
@@ -730,22 +743,11 @@ export const useGeometryStore = defineStore("geometry", {
             compositeId: cmp.id,
           });
 
-          const key = relationKey(rel.relationType, rel.entityIds);
-          const existing = deterministicByKey[key];
-
-          if (existing) {
-            deterministicByKey[key] = {
-              ...existing,
-              source: "deterministic-composite",
-              compositeId: cmp.id,
-            };
-          } else {
-            deterministicByKey[key] = rel;
-          }
+          upsertDeterministic(rel);
         }
       }
 
-      this.scene.relations = { ...keep, ...deterministicByKey };
+      this.scene.relations = { ...keep, ...deterministicById };
 
       this.bumpSceneRevision();
     },

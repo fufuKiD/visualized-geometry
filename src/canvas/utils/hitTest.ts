@@ -22,15 +22,25 @@ export interface HitTestOptions {
 const DEFAULT_POINT_RADIUS = 8;
 const DEFAULT_SEGMENT_TOL = 6;
 const DEFAULT_CIRCLE_TOL = 6;
-const DEFAULT_RELATION_RADIUS = 10;
+const DEFAULT_RELATION_RADIUS = 28;
 
 // 点优先，其次 relation（因为有可视化标记），再线段，再圆
 const KIND_WEIGHT: Record<HitKind, number> = {
+  relation: -1, // 让关系标记更容易被点中
   point: 0,
-  relation: 1,
   segment: 2,
   circle: 3,
 };
+
+function relationMarkerOffset(relId: string): { x: number; y: number } {
+  if (!relId) return { x: 0, y: 0 };
+  // 基于 id 的轻量抖动，避免多个关系标签完全重叠
+  let hash = 0;
+  for (let i = 0; i < relId.length; i++) hash = (hash * 31 + relId.charCodeAt(i)) | 0;
+  const angle = (Math.abs(hash) % 360) * (Math.PI / 180);
+  const r = 12;
+  return { x: Math.cos(angle) * r, y: Math.sin(angle) * r };
+}
 
 function relationAnchorWorld(scene: GeometryScene, rel: Relation): { x: number; y: number } | null {
   const pts: { x: number; y: number }[] = [];
@@ -84,11 +94,19 @@ export function hitTestScene(
     if (!anchorW) continue;
 
     const sp = worldToScreen(view, anchorW);
-    const dx = sp.x - screenPos.x;
-    const dy = sp.y - screenPos.y;
+    const jitter = relationMarkerOffset((rel as any).id ?? "");
+    const px = sp.x + jitter.x;
+    const py = sp.y + jitter.y;
+    const dx = px - screenPos.x;
+    const dy = py - screenPos.y;
     const dist = Math.hypot(dx, dy);
 
-    if (dist <= relRadius) {
+    // 采用近似的矩形命中框（宽 72px、高 36px），同时保留圆形兜底
+    const halfW = 36;
+    const halfH = 18;
+    const inRect = Math.abs(dx) <= halfW && Math.abs(dy) <= halfH;
+
+    if (inRect || dist <= relRadius) {
       hits.push({ kind: "relation", id: (rel as any).id, distancePx: dist });
     }
   }
