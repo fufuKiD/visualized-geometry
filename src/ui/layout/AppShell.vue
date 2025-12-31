@@ -29,7 +29,7 @@
           class="hidden sm:inline-flex items-center rounded-md border border-slate-700/70 px-2 py-1 text-[11px] text-slate-200 bg-slate-800/80"
           @click="toggleRight()"
         >
-          <span class="mr-1">{{ ui.mode === 'ai' ? 'AI 面板' : '属性/关系' }}</span>
+          <span class="mr-1">{{ ui.mode === 'ai' ? 'AI 面板' : '属性面板' }}</span>
           <span class="text-slate-400">{{ rightOpen ? '收起' : '展开' }}</span>
         </button>
 
@@ -39,7 +39,7 @@
           class="sm:hidden inline-flex items-center rounded-md border border-slate-700/70 px-2 py-1 text-[11px] text-slate-200 bg-slate-800/80"
           @click="toggleRight()"
         >
-          <span class="mr-1">{{ ui.mode === 'ai' ? 'AI 面板' : '属性' }}</span>
+          <span class="mr-1">{{ ui.mode === 'ai' ? 'AI 面板' : '属性面板' }}</span>
           <span v-if="rightOpen" class="text-slate-400">收起</span>
           <span v-else class="text-slate-400">展开</span>
         </button>
@@ -77,42 +77,136 @@
           <div class="flex-1 overflow-y-auto px-3 py-3 space-y-3 text-[11px] text-slate-300">
             <div class="rounded-md border border-slate-800 bg-slate-900/70 p-2 space-y-2">
               <div class="flex items-center justify-between text-xs text-slate-200">
-                <span>交互创建</span>
-                <span class="text-[10px] text-slate-500">点/线段/圆</span>
+                <span>基础图形 · 交互</span>
+                <span class="text-[10px] text-slate-500">点 / 线段 / 圆</span>
               </div>
               <div class="grid grid-cols-3 gap-2">
-                <button type="button" class="rounded-md border border-slate-700 px-2 py-1 text-[11px] hover:bg-slate-800/60" @click="geometry.setCurrentTool('point')">点</button>
-                <button type="button" class="rounded-md border border-slate-700 px-2 py-1 text-[11px] hover:bg-slate-800/60" @click="geometry.setCurrentTool('segment')">线段</button>
-                <button type="button" class="rounded-md border border-slate-700 px-2 py-1 text-[11px] hover:bg-slate-800/60" @click="geometry.setCurrentTool('circle')">圆</button>
+                <button
+                  type="button"
+                  :class="[
+                    creationToggleBase,
+                    geometry.currentTool === 'point' ? creationToggleActive : ''
+                  ]"
+                  @click="geometry.setCurrentTool('point')"
+                >点</button>
+                <button
+                  type="button"
+                  :class="[
+                    creationToggleBase,
+                    geometry.currentTool === 'segment' ? creationToggleActive : ''
+                  ]"
+                  @click="geometry.setCurrentTool('segment')"
+                >线段</button>
+                <button
+                  type="button"
+                  :class="[
+                    creationToggleBase,
+                    geometry.currentTool === 'circle' ? creationToggleActive : ''
+                  ]"
+                  @click="geometry.setCurrentTool('circle')"
+                >圆</button>
               </div>
-              <p class="text-[10px] leading-relaxed text-slate-500">选择工具后直接在画布点选/拖拽创建；生成后自动选中。</p>
+              <p class="text-[10px] leading-relaxed text-slate-500">点选/拖拽即可创建；生成后自动选中，可配合表达式参数表单使用。</p>
             </div>
 
             <div class="rounded-md border border-slate-800 bg-slate-900/70 p-2 space-y-2">
-              <div class="text-xs text-slate-200 font-semibold">表达式创建点</div>
+              <div class="flex items-center justify-between text-xs text-slate-200">
+                <span>组合图形 · 交互</span>
+                <span class="text-[10px] text-slate-500">多边形/组合</span>
+              </div>
               <div class="grid grid-cols-2 gap-2">
-                <label class="block">
-                  <div class="text-[10px] text-slate-400 mb-1">xExpr</div>
-                  <input v-model="newX" class="w-full rounded border border-slate-700 bg-slate-950/40 px-2 py-1 text-[11px] font-mono text-slate-100 outline-none focus:border-sky-500/70" placeholder="e.g. 1/2, sqrt(2), pi" @keydown.enter.prevent="createPoint" />
-                </label>
-                <label class="block">
-                  <div class="text-[10px] text-slate-400 mb-1">yExpr</div>
-                  <input v-model="newY" class="w-full rounded border border-slate-700 bg-slate-950/40 px-2 py-1 text-[11px] font-mono text-slate-100 outline-none focus:border-sky-500/70" placeholder="e.g. 0, -1, pi/3" @keydown.enter.prevent="createPoint" />
-                </label>
+                <button
+                  type="button"
+                  :class="[
+                    creationToggleBase,
+                    geometry.currentTool === 'composite' ? creationToggleActive : ''
+                  ]"
+                  @click="geometry.setCurrentTool('composite')"
+                >多边形</button>
+                <span class="text-[10px] text-slate-500 self-center">依次点选顶点，回到首点闭合生成组合</span>
               </div>
-              <div class="flex items-center gap-2">
-                <button type="button" class="text-xs px-2 py-1 rounded border border-slate-600 hover:border-sky-500/70 hover:bg-slate-800/60" @click="createPoint">创建点</button>
-                <button type="button" class="text-xs px-2 py-1 rounded border border-slate-700 text-slate-300 hover:bg-slate-800/40" @click="resetCreateForm">重置</button>
+            </div>
+
+            <div class="rounded-md border border-slate-800 bg-slate-900/70 p-2 space-y-2">
+              <div class="flex items-center justify-between text-xs text-slate-200 font-semibold">
+                <span>基础图形 · 表达式/参数创建</span>
+                <span class="text-[10px] text-slate-500">支持根号/分数/π/变量</span>
               </div>
-              <div v-if="createError" class="text-[10px] text-rose-300">{{ createError }}</div>
+              <div class="space-y-3">
+                <div class="rounded border border-slate-800 bg-slate-950/30 p-2 space-y-2">
+                  <div class="flex items-center justify-between text-[11px] text-slate-200 font-semibold">
+                    <span>点</span>
+                    <span class="text-[10px] text-slate-500">回车提交</span>
+                  </div>
+                  <div class="grid grid-cols-2 gap-2">
+                    <label class="block">
+                      <div class="text-[10px] text-slate-400 mb-1">xExpr</div>
+                      <input v-model="newX" class="w-full rounded border border-slate-700 bg-slate-950/40 px-2 py-1 text-[11px] font-mono text-slate-100 outline-none focus:border-sky-500/70" placeholder="如 1/2, sqrt(2), pi" @keydown.enter.prevent="createPoint" />
+                    </label>
+                    <label class="block">
+                      <div class="text-[10px] text-slate-400 mb-1">yExpr</div>
+                      <input v-model="newY" class="w-full rounded border border-slate-700 bg-slate-950/40 px-2 py-1 text-[11px] font-mono text-slate-100 outline-none focus:border-sky-500/70" placeholder="如 0, -1, pi/3" @keydown.enter.prevent="createPoint" />
+                    </label>
+                  </div>
+                  <div class="flex items-center gap-2">
+                    <button type="button" :class="primaryButton" @click="createPoint">创建点</button>
+                    <button type="button" :class="primaryButton" @click="resetCreateForm">重置</button>
+                  </div>
+                  <div v-if="createError" class="text-[10px] text-rose-300">{{ createError }}</div>
+                </div>
+
+                <div class="rounded border border-slate-800 bg-slate-950/30 p-2 space-y-2">
+                  <div class="text-[11px] text-slate-200 font-semibold">线段</div>
+                  <div class="grid grid-cols-2 gap-2 text-[11px] text-slate-200">
+                    <label class="flex flex-col gap-1">
+                      <span>Ax</span>
+                      <input v-model="segInputs.x1" type="text" class="w-full rounded-md bg-slate-800/80 border border-slate-700 px-2 py-1 text-[11px] text-slate-100 placeholder-slate-500 focus:outline-none focus:ring-1 focus:ring-indigo-500" placeholder="如 sqrt(2)" />
+                    </label>
+                    <label class="flex flex-col gap-1">
+                      <span>Ay</span>
+                      <input v-model="segInputs.y1" type="text" class="w-full rounded-md bg-slate-800/80 border border-slate-700 px-2 py-1 text-[11px] text-slate-100 placeholder-slate-500 focus:outline-none focus:ring-1 focus:ring-indigo-500" placeholder="如 -1/2" />
+                    </label>
+                    <label class="flex flex-col gap-1">
+                      <span>Bx</span>
+                      <input v-model="segInputs.x2" type="text" class="w-full rounded-md bg-slate-800/80 border border-slate-700 px-2 py-1 text-[11px] text-slate-100 placeholder-slate-500 focus:outline-none focus:ring-1 focus:ring-indigo-500" placeholder="如 3" />
+                    </label>
+                    <label class="flex flex-col gap-1">
+                      <span>By</span>
+                      <input v-model="segInputs.y2" type="text" class="w-full rounded-md bg-slate-800/80 border border-slate-700 px-2 py-1 text-[11px] text-slate-100 placeholder-slate-500 focus:outline-none focus:ring-1 focus:ring-indigo-500" placeholder="如 0" />
+                    </label>
+                  </div>
+                  <button type="button" :class="primaryButton" @click="createSegmentByParams">创建线段</button>
+                  <div v-if="segError" class="text-[10px] text-rose-300">{{ segError }}</div>
+                </div>
+
+                <div class="rounded border border-slate-800 bg-slate-950/30 p-2 space-y-2">
+                  <div class="text-[11px] text-slate-200 font-semibold">圆</div>
+                  <div class="grid grid-cols-3 gap-2 text-[11px] text-slate-200">
+                    <label class="flex flex-col gap-1">
+                      <span>Cx</span>
+                      <input v-model="circleInputs.cx" type="text" class="w-full rounded-md bg-slate-800/80 border border-slate-700 px-2 py-1 text-[11px] text-slate-100 placeholder-slate-500 focus:outline-none focus:ring-1 focus:ring-indigo-500" placeholder="如 0" />
+                    </label>
+                    <label class="flex flex-col gap-1">
+                      <span>Cy</span>
+                      <input v-model="circleInputs.cy" type="text" class="w-full rounded-md bg-slate-800/80 border border-slate-700 px-2 py-1 text-[11px] text-slate-100 placeholder-slate-500 focus:outline-none focus:ring-1 focus:ring-indigo-500" placeholder="如 1/3" />
+                    </label>
+                    <label class="flex flex-col gap-1">
+                      <span>半径</span>
+                      <input v-model="circleInputs.r" type="text" class="w-full rounded-md bg-slate-800/80 border border-slate-700 px-2 py-1 text-[11px] text-slate-100 placeholder-slate-500 focus:outline-none focus:ring-1 focus:ring-indigo-500" placeholder="如 sqrt(5)" />
+                    </label>
+                  </div>
+                  <button type="button" :class="primaryButton" @click="createCircleByParams">创建圆</button>
+                  <div v-if="circleError" class="text-[10px] text-rose-300">{{ circleError }}</div>
+                </div>
+              </div>
             </div>
 
             <div class="rounded-md border border-slate-800 bg-slate-900/70 p-2 space-y-2">
               <div class="flex items-center justify-between text-xs font-semibold text-slate-200">
-                <span>模板（默认参数）</span>
-                <span class="text-[10px] text-slate-500">分类可折叠</span>
+                <span>组合图形 · 快捷模板</span>
+                <span class="text-[10px] text-slate-500">一键生成并选中</span>
               </div>
-              <div class="text-[10px] text-slate-500">点击立即生成，自动选中。</div>
+              <div class="text-[10px] text-slate-500">使用默认参数，生成后自动选中，可再用属性面板调整。</div>
               <div class="space-y-2">
                 <div v-for="group in templateGroups" :key="group.key" class="rounded border border-slate-800/80 bg-slate-950/30">
                   <button type="button" class="w-full flex items-center justify-between px-2 py-1 text-left text-[12px] text-slate-200 hover:bg-slate-800/40" @click="groupOpen[group.key] = !groupOpen[group.key]">
@@ -120,7 +214,7 @@
                     <span class="text-[10px] text-slate-500">{{ groupOpen[group.key] ? '收起' : '展开' }}</span>
                   </button>
                   <div v-if="groupOpen[group.key]" class="p-2 space-y-1 border-t border-slate-800/80">
-                    <button v-for="tplKey in group.items" :key="tplKey" type="button" class="w-full rounded-md border border-slate-700 px-2 py-1 text-[11px] text-slate-200 hover:bg-slate-800/60" @click="createTemplate(tplKey as TemplateKey)">{{ templateLabel(tplKey as TemplateKey) }}（默认）</button>
+                    <button v-for="tplKey in group.items" :key="tplKey" type="button" :class="['w-full', primaryButton]" @click="createTemplate(tplKey as TemplateKey)">{{ templateLabel(tplKey as TemplateKey) }}（默认）</button>
                   </div>
                 </div>
               </div>
@@ -128,7 +222,7 @@
 
             <div class="rounded-md border border-slate-800 bg-slate-900/70 p-2 space-y-2">
               <div class="flex items-center justify-between text-xs font-semibold text-slate-200">
-                <span>模板（参数创建）</span>
+                <span>组合图形 · 参数/表达式</span>
                 <label class="inline-flex items-center gap-2 text-[10px] text-slate-200 select-none">
                   <input type="checkbox" v-model="autoCenterOnCreate" class="accent-indigo-500" />
                   <span>生成后自动居中</span>
@@ -140,12 +234,12 @@
               <div class="grid grid-cols-2 gap-2">
                 <label v-for="field in activeParamFields" :key="field.key" class="flex flex-col gap-1 text-[11px] text-slate-200">
                   <span>{{ field.label }}</span>
-                  <input v-model="paramInputs[field.key]" type="number" step="0.1" :min="field.key === 'angleDeg' ? 0 : 0.1" class="w-full rounded-md bg-slate-800/80 border border-slate-700 px-2 py-1 text-[11px] text-slate-100 placeholder-slate-500 focus:outline-none focus:ring-1 focus:ring-indigo-500" :placeholder="field.placeholder" />
+                  <input v-model="paramInputs[field.key]" type="text" class="w-full rounded-md bg-slate-800/80 border border-slate-700 px-2 py-1 text-[11px] text-slate-100 placeholder-slate-500 focus:outline-none focus:ring-1 focus:ring-indigo-500" :placeholder="`${field.placeholder} 或表达式`" />
                 </label>
               </div>
               <div class="flex items-center justify-between gap-2 text-[11px] text-slate-200">
-                <span class="text-slate-400">数值需为正数；角度可为 0</span>
-                <button type="button" class="rounded-md border border-indigo-500/70 bg-indigo-600/80 px-2 py-1 text-[11px] font-semibold text-white hover:bg-indigo-600" @click="createTemplateWithParams">按参数生成</button>
+                <span class="text-slate-400">支持表达式；角度可为 0；其余需为正数</span>
+                <button type="button" :class="primaryButton" @click="createTemplateWithParams">按参数生成</button>
               </div>
               <div v-if="paramError" class="text-[10px] text-rose-300">{{ paramError }}</div>
             </div>
@@ -153,12 +247,12 @@
             <div class="rounded-md border border-slate-800 bg-slate-900/70 p-2 space-y-2">
               <div class="flex items-center justify-between text-xs font-semibold text-slate-200">
                 <span>自定义多边形</span>
-                <span class="text-[10px] text-slate-500">输入坐标对</span>
+                <span class="text-[10px] text-slate-500">坐标支持表达式</span>
               </div>
               <input v-model="customPointsInput" type="text" class="w-full rounded-md bg-slate-800/80 border border-slate-700 px-2 py-1 text-[11px] text-slate-100 placeholder-slate-500 focus:outline-none focus:ring-1 focus:ring-indigo-500" placeholder="-2,0; 2,0; 0,2.5" @keyup.enter="createCustomComposite" />
               <div class="flex items-start justify-between gap-2">
-                <p class="text-[10px] leading-relaxed text-slate-500">以分号分隔点，逗号分隔坐标；至少三个点会自动闭合轮廓。</p>
-                <button type="button" class="whitespace-nowrap rounded-md border border-indigo-500/70 bg-indigo-600/80 px-2 py-1 text-[11px] font-semibold text-white hover:bg-indigo-600" @click="createCustomComposite">生成</button>
+                <p class="text-[10px] leading-relaxed text-slate-500">分号分隔点，逗号分隔坐标；支持表达式（如 sqrt(2)/2），至少三个点自动闭合。</p>
+                <button type="button" :class="['whitespace-nowrap', primaryButton]" @click="createCustomComposite">生成</button>
               </div>
               <div v-if="customError" class="text-[10px] text-rose-300">{{ customError }}</div>
             </div>
@@ -173,11 +267,8 @@
           class="hidden md:flex flex-col absolute inset-y-0 right-0 w-80 max-w-xs border-l border-slate-800 bg-slate-900/95 shadow-xl z-40"
         >
           <header class="px-3 py-2 border-b border-slate-800 flex items-center justify-between">
-            <span class="font-semibold text-xs tracking-wide uppercase text-slate-400">{{ ui.mode === "basic" ? "属性" : "AI 推理" }}</span>
-            <div class="flex items-center gap-2">
-              <span class="text-[10px] text-slate-500">{{ ui.mode === "basic" ? "FR7" : "FR8" }}</span>
-              <button type="button" class="text-[11px] text-slate-400 hover:text-slate-200" @click="toggleRight()">收起</button>
-            </div>
+            <span class="font-semibold text-xs tracking-wide uppercase text-slate-300">{{ ui.mode === "basic" ? "属性面板" : "AI 面板" }}</span>
+            <button type="button" class="text-[11px] text-slate-400 hover:text-slate-200" @click="toggleRight()">收起</button>
           </header>
           <div class="flex-1 overflow-y-auto">
             <PropertiesPanelBasic v-if="ui.mode === 'basic'" />
@@ -191,31 +282,31 @@
         <GeometryToolSelector orientation="horizontal" />
 
         <div class="px-3 py-2 grid grid-cols-2 gap-2 text-[11px]">
-          <button v-for="tpl in templateOptions" :key="tpl.key" type="button" class="rounded-md border border-slate-700 px-2 py-1 text-slate-200 hover:bg-slate-800/60" @click="createTemplate(tpl.key)">{{ tpl.label }}</button>
+          <button v-for="tpl in templateOptions" :key="tpl.key" type="button" :class="['w-full', primaryButton]" @click="createTemplate(tpl.key)">{{ tpl.label }}</button>
         </div>
 
         <div class="px-3 pb-3 space-y-2">
-          <div class="text-[11px] font-semibold text-slate-200">参数化模板</div>
+          <div class="text-[11px] font-semibold text-slate-200">参数/表达式模板</div>
           <select v-model="paramTemplateKey" class="w-full rounded-md bg-slate-800/80 border border-slate-700 px-2 py-1 text-[11px] text-slate-100 focus:outline-none focus:ring-1 focus:ring-indigo-500">
             <option v-for="tpl in templateOptions" :key="tpl.key" :value="tpl.key">{{ tpl.label }}</option>
           </select>
           <div class="grid grid-cols-2 gap-2">
             <label v-for="field in activeParamFields" :key="field.key" class="flex flex-col gap-1 text-[11px] text-slate-200">
               <span>{{ field.label }}</span>
-              <input v-model="paramInputs[field.key]" type="number" step="0.1" min="0.1" class="w-full rounded-md bg-slate-800/80 border border-slate-700 px-2 py-1 text-[11px] text-slate-100 placeholder-slate-500 focus:outline-none focus:ring-1 focus:ring-indigo-500" :placeholder="field.placeholder" />
+              <input v-model="paramInputs[field.key]" type="text" class="w-full rounded-md bg-slate-800/80 border border-slate-700 px-2 py-1 text-[11px] text-slate-100 placeholder-slate-500 focus:outline-none focus:ring-1 focus:ring-indigo-500" :placeholder="`${field.placeholder} 或表达式`" />
             </label>
           </div>
-          <button type="button" class="w-full rounded-md border border-indigo-500/70 bg-indigo-600/80 px-2 py-1 text-[11px] font-semibold text-white hover:bg-indigo-600" @click="createTemplateWithParams">按参数生成</button>
+          <button type="button" :class="['w-full', primaryButton]" @click="createTemplateWithParams">按参数生成</button>
           <div v-if="paramError" class="text-[10px] text-rose-300">{{ paramError }}</div>
-          <p class="text-[10px] leading-relaxed text-slate-500">所有字段需为正数，未填则使用默认值。</p>
+          <p class="text-[10px] leading-relaxed text-slate-500">支持表达式；角度可为 0；其余需为正数。</p>
         </div>
 
         <div class="px-3 pb-3 space-y-2">
           <div class="text-[11px] font-semibold text-slate-200">自定义多边形</div>
           <input v-model="customPointsInput" type="text" class="w-full rounded-md bg-slate-800/80 border border-slate-700 px-2 py-1 text-[11px] text-slate-100 placeholder-slate-500 focus:outline-none focus:ring-1 focus:ring-indigo-500" placeholder="-2,0; 2,0; 0,2.5" @keyup.enter="createCustomComposite" />
-          <button type="button" class="w-full rounded-md border border-indigo-500/70 bg-indigo-600/80 px-2 py-1 text-[11px] font-semibold text-white hover:bg-indigo-600" @click="createCustomComposite">生成组合图形</button>
+          <button type="button" :class="['w-full', primaryButton]" @click="createCustomComposite">生成组合图形</button>
           <div v-if="customError" class="text-[10px] text-rose-300">{{ customError }}</div>
-          <p class="text-[10px] leading-relaxed text-slate-500">示例：-2,0; 2,0; 0,2.5; -1,1.5</p>
+          <p class="text-[10px] leading-relaxed text-slate-500">示例：-2,0; 2,0; 0,2.5; -1,1.5；坐标支持表达式。</p>
         </div>
       </div>
 
@@ -224,8 +315,8 @@
         <aside v-if="rightOpen" class="sm:hidden fixed inset-y-0 right-0 w-72 max-w-full bg-slate-900 border-l border-slate-800 z-40">
           <div class="flex flex-col h-full w-full">
             <header class="px-3 py-2 border-b border-slate-800 flex items-center justify-between">
-              <span class="font-semibold text-xs tracking-wide uppercase text-slate-400">{{ ui.mode === "basic" ? "属性" : "AI 推理" }}</span>
-              <span class="text-[10px] text-slate-500">{{ ui.mode === "basic" ? "FR7" : "FR8" }}</span>
+              <span class="font-semibold text-xs tracking-wide uppercase text-slate-300">{{ ui.mode === "basic" ? "属性面板" : "AI 面板" }}</span>
+              <button type="button" class="text-[11px] text-slate-400 hover:text-slate-200" @click="toggleRight()">收起</button>
             </header>
             <div class="flex-1 overflow-y-auto">
               <PropertiesPanelBasic v-if="ui.mode === 'basic'" />
@@ -240,6 +331,7 @@
 
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from "vue";
+import { parseExpression, ExpressionError } from "@/core/expression/expression";
 
 import CanvasView from "../../canvas/CanvasView.vue";
 import ModeSwitch from "../../components/ModeSwitch.vue";
@@ -257,6 +349,11 @@ const ui = useUiStore();
 const geometry = useGeometryStore();
 const viewStore = useViewStore();
 const selectedId = computed(() => geometry.selectedId);
+
+const buttonBase = "inline-flex items-center justify-center rounded border border-slate-700 bg-slate-900/40 px-3 py-1 text-[11px] font-semibold text-slate-200 hover:border-indigo-300 hover:bg-slate-800/70 transition-colors";
+const primaryButton = `${buttonBase}`;
+const creationToggleBase = `${buttonBase}`;
+const creationToggleActive = "border-indigo-300/80 text-indigo-50 bg-slate-900/80 shadow-[0_0_0_1px_rgba(129,140,248,0.4)]";
 
 const leftOpen = ref(false);
 const autoCenterOnCreate = ref(true);
@@ -310,6 +407,21 @@ const customPointsInput = ref("-2,0; 2,0; 0,2.5");
 const paramTemplateKey = ref<TemplateKey>("rectangle");
 const paramError = ref<string | null>(null);
 const customError = ref<string | null>(null);
+const segError = ref<string | null>(null);
+const circleError = ref<string | null>(null);
+
+const segInputs = reactive({
+  x1: "0",
+  y1: "0",
+  x2: "3",
+  y2: "0",
+});
+
+const circleInputs = reactive({
+  cx: "0",
+  cy: "0",
+  r: "2",
+});
 
 type ParamKey =
   | "width"
@@ -412,6 +524,21 @@ const paramSchema: Record<TemplateKey, { fields: { key: ParamKey; label: string;
 
 const activeParamFields = computed(() => paramSchema[paramTemplateKey.value].fields);
 
+type ExprParseResult = { ok: boolean; value?: number; message?: string };
+
+function evalExpr(raw: string): ExprParseResult {
+  const trimmed = raw.trim();
+  if (!trimmed) return { ok: false, message: "请输入值" };
+  try {
+    const val = parseExpression(trimmed).evaluate();
+    if (!Number.isFinite(val)) return { ok: false, message: "结果不是有限数" };
+    return { ok: true, value: val };
+  } catch (err: any) {
+    const message = err instanceof ExpressionError ? err.message : String(err);
+    return { ok: false, message };
+  }
+}
+
 // 表达式创建点（左侧创建面板使用）
 const newX = ref("0");
 const newY = ref("0");
@@ -472,6 +599,44 @@ function createPoint() {
   autoCenterScene();
 }
 
+function createSegmentByParams() {
+  segError.value = null;
+
+  const resA = geometry.addPointFromInput(segInputs.x1, segInputs.y1);
+  if (!resA.ok || !resA.pointId) {
+    segError.value = resA.message ?? "点 A 创建失败";
+    return;
+  }
+
+  const resB = geometry.addPointFromInput(segInputs.x2, segInputs.y2);
+  if (!resB.ok || !resB.pointId) {
+    segError.value = resB.message ?? "点 B 创建失败";
+    return;
+  }
+
+  const segRes = geometry.addSegmentBetweenPoints(resA.pointId, resB.pointId);
+  if (!segRes.ok || !segRes.segmentId) {
+    segError.value = segRes.message ?? "线段创建失败";
+    return;
+  }
+
+  geometry.setSelectedId(segRes.segmentId);
+  autoCenterScene();
+}
+
+function createCircleByParams() {
+  circleError.value = null;
+
+  const circleRes = geometry.addCircleFromInput(circleInputs.cx, circleInputs.cy, circleInputs.r);
+  if (!circleRes.ok || !circleRes.circleId) {
+    circleError.value = circleRes.message ?? "圆创建失败";
+    return;
+  }
+
+  geometry.setSelectedId(circleRes.circleId);
+  autoCenterScene();
+}
+
 function templateLabel(key: TemplateKey) {
   return templateLabelMap[key] ?? key;
 }
@@ -507,14 +672,18 @@ function createTemplateWithParams() {
 
   for (const field of fields) {
     const raw = paramInputs[field.key];
-    const n = Number(raw);
+    const parsed = evalExpr(raw ?? "");
     const isAngle = field.key === "angleDeg";
-    const valid = Number.isFinite(n) && (isAngle ? n >= 0 : n > 0);
+    if (!parsed.ok || parsed.value === undefined) {
+      paramError.value = `${field.label} 解析失败：${parsed.message ?? ""}`;
+      return;
+    }
+    const valid = isAngle ? parsed.value >= 0 : parsed.value > 0;
     if (!valid) {
       paramError.value = `${field.label} 需为${isAngle ? "非负数" : "正数"}`;
       return;
     }
-    payload[field.key] = n;
+    payload[field.key] = parsed.value;
   }
 
   const res = geometry.createCompositeFromTemplate(paramTemplateKey.value, payload);
@@ -540,12 +709,11 @@ function parseCustomPoints(raw: string): ParsedPointsResult {
   const points: { x: number; y: number }[] = [];
   for (const part of parts) {
     const [xs, ys] = part.split(",").map((s) => s.trim());
-    const x = Number(xs);
-    const y = Number(ys);
-    if (!Number.isFinite(x) || !Number.isFinite(y)) {
-      return { ok: false, message: `坐标格式有误：${part}` };
-    }
-    points.push({ x, y });
+    const xr = evalExpr(xs ?? "");
+    const yr = evalExpr(ys ?? "");
+    if (!xr.ok || xr.value === undefined) return { ok: false, message: `x 解析失败：${xr.message ?? part}` };
+    if (!yr.ok || yr.value === undefined) return { ok: false, message: `y 解析失败：${yr.message ?? part}` };
+    points.push({ x: xr.value, y: yr.value });
   }
 
   return { ok: true, points };
