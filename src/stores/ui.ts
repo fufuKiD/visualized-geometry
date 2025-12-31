@@ -6,12 +6,14 @@ export type UIMode = 'basic' | 'ai';
 interface UIState {
   mode: UIMode;
   isRightPanelOpen: boolean;
+  isAiPanelOpen: boolean;
 }
 
 export const useUiStore = defineStore('ui', {
   state: (): UIState => ({
     mode: 'basic',
-    isRightPanelOpen: true,
+    isRightPanelOpen: false,
+    isAiPanelOpen: false,
   }),
   actions: {
     setMode(mode: UIMode) {
@@ -19,6 +21,9 @@ export const useUiStore = defineStore('ui', {
     },
     toggleRightPanel() {
       this.isRightPanelOpen = !this.isRightPanelOpen;
+    },
+    toggleAiPanel() {
+      this.isAiPanelOpen = !this.isAiPanelOpen;
     },
   },
 });

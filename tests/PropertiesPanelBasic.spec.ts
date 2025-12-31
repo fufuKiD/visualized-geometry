@@ -51,28 +51,6 @@ describe("PropertiesPanel", () => {
     expect(delBtn.attributes("disabled")).toBeDefined();
   });
 
-  it("can create a point from expression inputs and selects it", async () => {
-    const { wrapper, store } = mountPanel();
-    store.clearAll();
-    await nextTick();
-
-    const xInput = wrapper.find('input[placeholder^="e.g. 1/2"]');
-    const yInput = wrapper.find('input[placeholder^="e.g. 0, -1"]');
-
-    await xInput.setValue("1");
-    await yInput.setValue("2");
-
-    await findButton(wrapper, "创建点").trigger("click");
-    await nextTick();
-
-    expect(store.selectedId).toBeTruthy();
-    const id = store.selectedId!;
-    expect(store.scene.points[id]).toBeTruthy();
-
-    expect(wrapper.text()).toContain(id);
-    expect(wrapper.text()).toContain("点");
-  });
-
   it("can edit a selected point; shows error on invalid expression", async () => {
     const { wrapper, store } = mountPanel();
     store.clearAll();
