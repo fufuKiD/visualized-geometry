@@ -1,7 +1,7 @@
 <template>
   <div class="h-full p-3 text-slate-200">
     <div class="flex items-center justify-between mb-3">
-      <div class="text-sm font-semibold">属性</div>
+      <div class="text-sm font-semibold">{{ tabTitle }}</div>
       <button
         class="text-xs px-2 py-1 rounded border border-slate-600 hover:border-sky-500/70 hover:bg-slate-800/60 disabled:opacity-50"
         :disabled="!selectedId"
@@ -51,13 +51,33 @@
           <div class="text-sm font-mono">{{ selectedId }}</div>
         </div>
 
-        <div v-if="kind === 'relation'" class="text-sm text-slate-400">
-          当前选中的是“关系”，请切换到“关系”标签查看详情。
+        <!-- 关系：在属性页也展示基础信息 -->
+        <div
+          v-if="kind === 'relation' && relation"
+          class="rounded border border-slate-700 bg-slate-900/40 p-2 space-y-2"
+        >
+          <div class="text-sm font-semibold">关系</div>
+          <div class="text-xs text-slate-400">类型</div>
+          <div class="text-sm font-mono">
+            {{ relSymbol(relation?.relationType) }} {{ relName(relation?.relationType) }}
+          </div>
+          <div class="text-xs text-slate-400 mt-2">参与实体</div>
+          <div class="flex flex-wrap gap-2">
+            <button
+              v-for="eid in (relation?.entityIds ?? [])"
+              :key="eid"
+              class="text-xs px-2 py-1 rounded border border-slate-700 hover:bg-slate-800/50"
+              type="button"
+              @click="select(eid)"
+            >
+              {{ primitiveLabel(eid) }}
+            </button>
+          </div>
         </div>
 
         <!-- 点 -->
         <div
-          v-if="kind === 'point'"
+          v-else-if="kind === 'point'"
           class="rounded border border-slate-700 bg-slate-900/40 p-2 space-y-2"
         >
           <div class="text-sm font-semibold">点 {{ point?.label ?? "" }}</div>
@@ -300,6 +320,36 @@
           当前选中对象类型暂未支持展示。
         </div>
       </div>
+
+      <!-- 相关关系（在属性页也露出精简列表，便于测试/查阅） -->
+      <div class="rounded border border-slate-700 bg-slate-900/40 p-2 space-y-2">
+        <div class="text-sm font-semibold">相关关系</div>
+
+        <div v-if="relatedRelations.length === 0" class="text-sm text-slate-400">
+          无
+        </div>
+
+        <div v-else class="space-y-2">
+          <button
+            v-for="rel in relatedRelations"
+            :key="rel.id"
+            class="w-full text-left rounded border border-slate-700 px-2 py-2 hover:bg-slate-800/40"
+            type="button"
+            @click="select(rel.id)"
+          >
+            <div class="flex items-center justify-between">
+              <div class="text-xs text-slate-400 font-mono">{{ rel.id }}</div>
+              <div class="text-xs text-slate-300 font-mono">
+                {{ relSymbol(rel.relationType) }} {{ relName(rel.relationType) }}
+              </div>
+            </div>
+
+            <div class="text-sm text-slate-200 mt-1">
+              {{ relationEntitiesText(rel) }}
+            </div>
+          </button>
+        </div>
+      </div>
     </div>
 
     <div v-else-if="activeTab === 'relations'" class="space-y-3">
@@ -497,314 +547,6 @@
       <div v-if="copyHint" class="text-xs text-emerald-300">{{ copyHint }}</div>
     </div>
 
-    <!-- 选中对象详情 -->
-    <div v-if="selectedId" class="mt-3 space-y-3">
-      <div class="rounded border border-slate-700 bg-slate-900/40 p-2">
-        <div class="text-xs text-slate-400">ID</div>
-        <div class="text-sm font-mono">{{ selectedId }}</div>
-      </div>
-
-      <!-- 点 -->
-      <div
-        v-if="kind === 'point'"
-        class="rounded border border-slate-700 bg-slate-900/40 p-2 space-y-2"
-      >
-        <div class="text-sm font-semibold">点 {{ point?.label ?? "" }}</div>
-
-        <div class="text-xs text-slate-400">表达式</div>
-        <div class="text-sm font-mono">x: {{ point?.xExpr }}</div>
-        <div class="text-sm font-mono">y: {{ point?.yExpr }}</div>
-
-        <div class="text-xs text-slate-400 mt-2">数值</div>
-        <div class="text-sm font-mono">x: {{ fmt(point?.x) }}</div>
-        <div class="text-sm font-mono">y: {{ fmt(point?.y) }}</div>
-
-        <!-- Step3：编辑点表达式 -->
-        <div class="pt-2 mt-2 border-t border-slate-800/70 space-y-2">
-          <div class="text-xs text-slate-400">编辑（表达式）</div>
-
-          <div class="grid grid-cols-2 gap-2">
-            <label class="block">
-              <div class="text-[11px] text-slate-400 mb-1">xExpr</div>
-              <input
-                v-model="editX"
-                class="w-full rounded border border-slate-700 bg-slate-950/40 px-2 py-1 text-sm font-mono text-slate-100 outline-none focus:border-sky-500/70"
-                @focus="isEditFocused = true"
-                @blur="isEditFocused = false"
-                @input="isEditDirty = true"
-                @keydown.enter.prevent="applyPointEdit"
-              />
-            </label>
-
-            <label class="block">
-              <div class="text-[11px] text-slate-400 mb-1">yExpr</div>
-              <input
-                v-model="editY"
-                class="w-full rounded border border-slate-700 bg-slate-950/40 px-2 py-1 text-sm font-mono text-slate-100 outline-none focus:border-sky-500/70"
-                @focus="isEditFocused = true"
-                @blur="isEditFocused = false"
-                @input="isEditDirty = true"
-                @keydown.enter.prevent="applyPointEdit"
-              />
-            </label>
-          </div>
-
-          <div class="flex items-center gap-2">
-            <button
-              class="text-xs px-2 py-1 rounded border border-slate-600 hover:border-sky-500/70 hover:bg-slate-800/60"
-              type="button"
-              @click="applyPointEdit"
-            >
-              应用
-            </button>
-
-            <button
-              class="text-xs px-2 py-1 rounded border border-slate-700 text-slate-300 hover:bg-slate-800/40"
-              type="button"
-              @click="resetPointEdit"
-            >
-              重置
-            </button>
-          </div>
-
-          <div v-if="editError" class="text-xs text-rose-300">
-            {{ editError }}
-          </div>
-        </div>
-      </div>
-
-      <!-- 线段 -->
-      <div
-        v-else-if="kind === 'segment'"
-        class="rounded border border-slate-700 bg-slate-900/40 p-2 space-y-2"
-      >
-        <div class="text-sm font-semibold">线段 {{ segment?.label ?? "" }}</div>
-        <div class="text-sm text-slate-300">
-          端点：{{ pA?.label ?? segment?.startPointId }} → {{ pB?.label ?? segment?.endPointId }}
-        </div>
-        <div class="text-xs text-slate-400">长度</div>
-        <div class="text-sm font-mono">{{ fmt(segLen) }}</div>
-        <div class="text-xs text-slate-400">角度（deg）</div>
-        <div class="text-sm font-mono">{{ fmt(segAngleDeg) }}</div>
-      </div>
-
-      <!-- 圆 -->
-      <div
-        v-else-if="kind === 'circle'"
-        class="rounded border border-slate-700 bg-slate-900/40 p-2 space-y-2"
-      >
-        <div class="text-sm font-semibold">圆</div>
-        <div class="text-sm text-slate-300">
-          圆心：{{ cCenter?.label ?? circle?.centerPointId }}
-        </div>
-        <div class="text-xs text-slate-400">半径</div>
-        <div class="text-sm font-mono">{{ fmt(circle?.radius) }}</div>
-        <div class="text-xs text-slate-400">周长</div>
-        <div class="text-sm font-mono">{{ fmt(circumference) }}</div>
-        <div class="text-xs text-slate-400">面积</div>
-        <div class="text-sm font-mono">{{ fmt(area) }}</div>
-      </div>
-
-      <!-- ✅ 关系（从旧版恢复） -->
-      <div
-        v-else-if="kind === 'relation'"
-        class="rounded border border-slate-700 bg-slate-900/40 p-2 space-y-2"
-      >
-        <div class="text-sm font-semibold">关系</div>
-
-        <div class="text-xs text-slate-400">类型</div>
-        <div class="text-sm font-mono">
-          {{ relSymbol(relation?.relationType) }} {{ relName(relation?.relationType) }}
-        </div>
-
-        <div class="text-xs text-slate-400 mt-2">参与实体</div>
-        <div class="flex flex-wrap gap-2">
-          <button
-            v-for="eid in (relation?.entityIds ?? [])"
-            :key="eid"
-            class="text-xs px-2 py-1 rounded border border-slate-700 hover:bg-slate-800/50"
-            type="button"
-            @click="select(eid)"
-          >
-            {{ primitiveLabel(eid) }}
-          </button>
-        </div>
-      </div>
-
-      <!-- ✅ 组合图形（从旧版恢复） -->
-      <div
-        v-else-if="kind === 'composite'"
-        class="space-y-2"
-      >
-        <div class="rounded border border-slate-700 bg-slate-900/40 p-2 space-y-2">
-          <div class="flex items-center justify-between">
-            <div class="text-sm font-semibold">组合图形</div>
-            <div class="text-[11px] text-slate-400 font-mono">
-              {{ composite?.templateKey ?? "custom" }}
-            </div>
-          </div>
-
-          <div class="grid grid-cols-2 gap-2">
-            <div>
-              <div class="text-[11px] text-slate-400">周长</div>
-              <div class="text-sm font-mono">{{ fmt(compositeProps?.perimeter) }}</div>
-            </div>
-            <div>
-              <div class="text-[11px] text-slate-400">面积</div>
-              <div class="text-sm font-mono">{{ fmt(compositeProps?.area) }}</div>
-            </div>
-          </div>
-
-          <div>
-            <div class="flex items-center justify-between text-xs text-slate-400 mb-1">
-              <span>边长</span>
-              <span class="text-[11px] text-slate-500" v-if="compositeEdgeRows.length">{{ compositeEdgeRows.length }} 条</span>
-            </div>
-            <div class="space-y-1 max-h-32 overflow-y-auto pr-1">
-              <div
-                v-for="edge in compositeEdgeRows"
-                :key="edge.id"
-                class="flex items-center justify-between rounded border border-slate-800/60 bg-slate-950/30 px-2 py-1 text-sm"
-              >
-                <div class="min-w-0">
-                  <div class="text-slate-100 truncate">{{ edge.label }}</div>
-                  <div class="text-[11px] text-slate-400 truncate">{{ edge.endpointLabel }}</div>
-                </div>
-                <div class="font-mono">{{ fmt(edge.length) }}</div>
-              </div>
-            </div>
-          </div>
-
-          <div>
-            <div class="flex items-center justify-between text-xs text-slate-400 mb-1">
-              <span>内角（顺时针）</span>
-              <span class="text-[11px] text-slate-500" v-if="compositeAngles.length">{{ Math.round(compositeAngleSumDeg) }}°</span>
-            </div>
-            <div class="space-y-1 max-h-32 overflow-y-auto pr-1">
-              <div
-                v-for="angle in compositeAngleRows"
-                :key="angle.id"
-                class="flex items-center justify-between rounded border border-slate-800/60 bg-slate-950/30 px-2 py-1 text-sm"
-              >
-                <div class="min-w-0">
-                  <div class="text-slate-100 truncate">∠{{ angle.vertexLabel }}</div>
-                  <div class="text-[11px] text-slate-400 truncate">{{ angle.prevSegLabel }} → {{ angle.nextSegLabel }}</div>
-                </div>
-                <div class="font-mono">{{ fmt(angle.angleDeg) }}</div>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <div class="rounded border border-slate-700 bg-slate-900/40 p-2 space-y-2">
-          <div class="flex items-center justify-between">
-            <div class="text-sm font-semibold">关键关系</div>
-            <div class="text-[11px] text-emerald-300" v-if="compositeKeyRelations.length">deterministic-composite</div>
-          </div>
-
-          <div v-if="compositeKeyRelations.length === 0" class="text-sm text-slate-400">无</div>
-          <div v-else class="flex flex-wrap gap-2">
-            <button
-              v-for="rel in compositeKeyRelations"
-              :key="rel.id"
-              class="text-xs px-2 py-1 rounded border border-slate-700 hover:bg-slate-800/40"
-              type="button"
-              @click="select(rel.id)"
-            >
-              <span class="font-mono">{{ relSymbol(rel.relationType) }}</span>
-              <span class="ml-1">{{ relName(rel.relationType) }}</span>
-            </button>
-          </div>
-        </div>
-
-        <div class="rounded border border-slate-700 bg-slate-900/40 p-2 space-y-2">
-          <div class="flex items-center justify-between">
-            <div class="text-sm font-semibold">模板参数 / 组成</div>
-            <div class="flex items-center gap-2">
-              <button
-                class="text-xs px-2 py-1 rounded border border-slate-600 hover:border-sky-500/70 hover:bg-slate-800/60 disabled:opacity-50"
-                type="button"
-                :disabled="!hasTemplateParams"
-                @click="copyTemplateParams"
-              >
-                复制参数
-              </button>
-              <button
-                class="text-xs px-2 py-1 rounded border border-slate-600 hover:border-sky-500/70 hover:bg-slate-800/60"
-                type="button"
-                :disabled="!composite"
-                @click="copyCompositeJson"
-              >
-                导出组合
-              </button>
-            </div>
-          </div>
-
-          <div v-if="hasTemplateParams" class="grid grid-cols-2 gap-2">
-            <div
-              v-for="item in compositeParams"
-              :key="item.key"
-              class="rounded border border-slate-700 bg-slate-950/30 px-2 py-1"
-            >
-              <div class="text-[11px] text-slate-400">{{ item.key }}</div>
-              <div class="text-sm font-mono">{{ item.value }}</div>
-            </div>
-          </div>
-          <div v-else class="text-sm text-slate-400">暂无模板参数</div>
-
-          <div class="pt-2 border-t border-slate-800/60 space-y-1">
-            <div class="text-xs text-slate-400">children</div>
-            <div class="flex flex-wrap gap-2">
-              <button
-                v-for="cid in (composite?.children ?? [])"
-                :key="cid"
-                class="text-xs px-2 py-1 rounded border border-slate-700 hover:bg-slate-800/50"
-                type="button"
-                @click="select(cid)"
-              >
-                {{ primitiveLabel(cid) }}
-              </button>
-            </div>
-          </div>
-        </div>
-
-        <div v-if="copyHint" class="text-xs text-emerald-300">{{ copyHint }}</div>
-      </div>
-
-      <div v-else class="text-sm text-slate-400">
-        当前选中对象类型暂未支持展示。
-      </div>
-
-      <!-- ✅ 相关关系（FR7.2：从旧版恢复；保留你新功能不动） -->
-      <div class="rounded border border-slate-700 bg-slate-900/40 p-2 space-y-2">
-        <div class="text-sm font-semibold">相关关系</div>
-
-        <div v-if="relatedRelations.length === 0" class="text-sm text-slate-400">
-          无
-        </div>
-
-        <div v-else class="space-y-2">
-          <button
-            v-for="rel in relatedRelations"
-            :key="rel.id"
-            class="w-full text-left rounded border border-slate-700 px-2 py-2 hover:bg-slate-800/40"
-            type="button"
-            @click="select(rel.id)"
-          >
-            <div class="flex items-center justify-between">
-              <div class="text-xs text-slate-400 font-mono">{{ rel.id }}</div>
-              <div class="text-xs text-slate-300 font-mono">
-                {{ relSymbol(rel.relationType) }} {{ relName(rel.relationType) }}
-              </div>
-            </div>
-
-            <div class="text-sm text-slate-200 mt-1">
-              {{ relationEntitiesText(rel) }}
-            </div>
-          </button>
-        </div>
-      </div>
-    </div>
   </div>
 </template>
 
@@ -816,6 +558,19 @@ import type { SaveIndexEntryV1 } from "@/storage/types";
 
 const geometry = useGeometryStore();
 const activeTab = ref<'attr' | 'relations' | 'storage' | 'code'>('attr');
+const tabTitle = computed(() => {
+  switch (activeTab.value) {
+    case 'relations':
+      return '关系';
+    case 'storage':
+      return '存储';
+    case 'code':
+      return '场景代码';
+    case 'attr':
+    default:
+      return '属性';
+  }
+});
 const selectedId = computed(() => geometry.selectedId);
 
 const point = computed(() =>

@@ -282,7 +282,7 @@ function buildCompositeSubScene(
 }
 
 // ---- 工具类型：点 / 线段 / 圆 ----
-export type GeometryTool = "point" | "segment" | "circle";
+export type GeometryTool = "point" | "segment" | "circle" | "composite";
 
 const API_DEFAULTS = getApiConfig();
 
@@ -1356,6 +1356,44 @@ export const useGeometryStore = defineStore("geometry", {
           id: composite.id,
           message: `已创建${template.label}`,
         };
+      } catch (e: any) {
+        return { ok: false, message: e?.message ?? "创建组合图形失败" };
+      }
+    },
+
+    /**
+     * 交互式组合图形：使用现有点或新点（已创建）围成多边形，自动补边并生成组合。
+     */
+    createCompositeFromPointIds(pointIds: string[], label: string = "组合图形"): StorageResult {
+      if (!Array.isArray(pointIds) || pointIds.length < 3) {
+        return { ok: false, message: "至少需要 3 个点" };
+      }
+
+      try {
+        const segmentIds: string[] = [];
+        for (let i = 0; i < pointIds.length; i++) {
+          const a = pointIds[i];
+          const b = pointIds[(i + 1) % pointIds.length];
+          const segRes = this.addSegmentBetweenPoints(a, b);
+          if (!segRes.ok || !segRes.segmentId) {
+            throw new Error(segRes.message ?? "线段创建失败");
+          }
+          segmentIds.push(segRes.segmentId);
+        }
+
+        const composite = createComposite({
+          children: [...pointIds, ...segmentIds],
+          ownsPoints: false,
+          templateKey: "custom_polygon",
+          label,
+        });
+
+        this.scene.composites[composite.id] = composite;
+        this.selectedId = composite.id;
+        this.recomputeDeterministicRelations();
+        this.bumpSceneRevision();
+
+        return { ok: true, id: composite.id, message: "已创建组合图形" };
       } catch (e: any) {
         return { ok: false, message: e?.message ?? "创建组合图形失败" };
       }

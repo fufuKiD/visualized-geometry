@@ -53,6 +53,9 @@ let pendingSegmentStartPointId: string | null = null;
 // 圆工具的圆心点
 let pendingCircleCenterPointId: string | null = null;
 
+// 组合工具：收集多边形顶点
+let pendingCompositePointIds: string[] = [];
+
 /** Space + 拖拽平移 */
 let spaceDown = false;
 let isPanning = false;
@@ -156,6 +159,7 @@ watch(
   () => {
     pendingSegmentStartPointId = null;
     pendingCircleCenterPointId = null;
+    pendingCompositePointIds = [];
   }
 );
 
@@ -254,6 +258,51 @@ function handlePointerDownDefault(evt: PointerEvent, screenPos: Vec2, preHit?: R
     selectionState.hoveredId = result.pointId;
   }
 
+  renderAll();
+}
+
+function handlePointerDownComposite(evt: PointerEvent, screenPos: Vec2, preHit?: ReturnType<typeof hitTestScene>) {
+  const hit = preHit ?? hitTestScene(geometryStore.scene, viewState, screenPos);
+
+  let pointId: string | null = null;
+  if (hit && hit.kind === "point") {
+    pointId = hit.id;
+  }
+
+  if (!pointId) {
+    const worldPos = screenToWorld(viewState, screenPos);
+    armResizeAnchor(evt, worldPos);
+    const res = geometryStore.addPointAtWorldPosition(worldPos.x, worldPos.y);
+    if (res.ok && res.pointId) pointId = res.pointId;
+  }
+
+  if (!pointId) return;
+
+  const firstId = pendingCompositePointIds[0];
+  const alreadyClosed = firstId && pointId === firstId && pendingCompositePointIds.length >= 3;
+
+  if (alreadyClosed) {
+    const res = geometryStore.createCompositeFromPointIds([...pendingCompositePointIds]);
+    pendingCompositePointIds = [];
+    if (res.ok && res.id) {
+      selectionState.selectedIds.clear();
+      selectionState.selectedIds.add(res.id);
+      geometryStore.setSelectedId(res.id);
+    }
+    renderAll();
+    return;
+  }
+
+  // 防重复：连续点相同则忽略
+  if (pendingCompositePointIds[pendingCompositePointIds.length - 1] === pointId) {
+    return;
+  }
+
+  pendingCompositePointIds.push(pointId);
+  selectionState.selectedIds.clear();
+  pendingCompositePointIds.forEach((id) => selectionState.selectedIds.add(id));
+  geometryStore.setSelectedId(pointId);
+  selectionState.hoveredId = pointId;
   renderAll();
 }
 
@@ -413,6 +462,7 @@ function onPointerDown(evt: PointerEvent) {
   const tool = geometryStore.currentTool;
   if (tool === "segment") return handlePointerDownSegment(screenPos, preHit);
   if (tool === "circle") return handlePointerDownCircle(screenPos, preHit);
+  if (tool === "composite") return handlePointerDownComposite(evt, screenPos, preHit);
 
   handlePointerDownDefault(evt, screenPos, preHit);
 }
@@ -469,6 +519,8 @@ function onPointerMove(evt: PointerEvent) {
      renderAll();
      return;
    }
+
+  // 组合工具：点击空白也允许创建新点后收集，松开时不做额外处理
  
     // 点拖拽只由左键开始
     if (evt.type === "pointerup" && evt.button !== 0) return;
