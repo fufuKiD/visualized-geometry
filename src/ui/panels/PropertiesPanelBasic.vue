@@ -328,37 +328,141 @@
       <!-- ✅ 组合图形（从旧版恢复） -->
       <div
         v-else-if="kind === 'composite'"
-        class="rounded border border-slate-700 bg-slate-900/40 p-2 space-y-2"
+        class="space-y-2"
       >
-        <div class="text-sm font-semibold">组合图形</div>
+        <div class="rounded border border-slate-700 bg-slate-900/40 p-2 space-y-2">
+          <div class="flex items-center justify-between">
+            <div class="text-sm font-semibold">组合图形</div>
+            <div class="text-[11px] text-slate-400 font-mono">
+              {{ composite?.templateKey ?? "custom" }}
+            </div>
+          </div>
 
-        <div class="text-xs text-slate-400">templateKey</div>
-        <div class="text-sm font-mono">{{ composite?.templateKey ?? "-" }}</div>
+          <div class="grid grid-cols-2 gap-2">
+            <div>
+              <div class="text-[11px] text-slate-400">周长</div>
+              <div class="text-sm font-mono">{{ fmt(compositeProps?.perimeter) }}</div>
+            </div>
+            <div>
+              <div class="text-[11px] text-slate-400">面积</div>
+              <div class="text-sm font-mono">{{ fmt(compositeProps?.area) }}</div>
+            </div>
+          </div>
 
-        <div v-if="hasTemplateParams" class="text-xs text-slate-400 mt-2">模板参数</div>
-        <div v-if="hasTemplateParams" class="grid grid-cols-2 gap-2">
-          <div
-            v-for="item in compositeParams"
-            :key="item.key"
-            class="rounded border border-slate-700 bg-slate-950/30 px-2 py-1"
-          >
-            <div class="text-[11px] text-slate-400">{{ item.key }}</div>
-            <div class="text-sm font-mono">{{ item.value }}</div>
+          <div>
+            <div class="flex items-center justify-between text-xs text-slate-400 mb-1">
+              <span>边长</span>
+              <span class="text-[11px] text-slate-500" v-if="compositeEdgeRows.length">{{ compositeEdgeRows.length }} 条</span>
+            </div>
+            <div class="space-y-1 max-h-32 overflow-y-auto pr-1">
+              <div
+                v-for="edge in compositeEdgeRows"
+                :key="edge.id"
+                class="flex items-center justify-between rounded border border-slate-800/60 bg-slate-950/30 px-2 py-1 text-sm"
+              >
+                <div class="min-w-0">
+                  <div class="text-slate-100 truncate">{{ edge.label }}</div>
+                  <div class="text-[11px] text-slate-400 truncate">{{ edge.endpointLabel }}</div>
+                </div>
+                <div class="font-mono">{{ fmt(edge.length) }}</div>
+              </div>
+            </div>
+          </div>
+
+          <div>
+            <div class="flex items-center justify-between text-xs text-slate-400 mb-1">
+              <span>内角（顺时针）</span>
+              <span class="text-[11px] text-slate-500" v-if="compositeAngles.length">{{ Math.round(compositeAngleSumDeg) }}°</span>
+            </div>
+            <div class="space-y-1 max-h-32 overflow-y-auto pr-1">
+              <div
+                v-for="angle in compositeAngleRows"
+                :key="angle.id"
+                class="flex items-center justify-between rounded border border-slate-800/60 bg-slate-950/30 px-2 py-1 text-sm"
+              >
+                <div class="min-w-0">
+                  <div class="text-slate-100 truncate">∠{{ angle.vertexLabel }}</div>
+                  <div class="text-[11px] text-slate-400 truncate">{{ angle.prevSegLabel }} → {{ angle.nextSegLabel }}</div>
+                </div>
+                <div class="font-mono">{{ fmt(angle.angleDeg) }}</div>
+              </div>
+            </div>
           </div>
         </div>
 
-        <div class="text-xs text-slate-400 mt-2">children</div>
-        <div class="flex flex-wrap gap-2">
-          <button
-            v-for="cid in (composite?.children ?? [])"
-            :key="cid"
-            class="text-xs px-2 py-1 rounded border border-slate-700 hover:bg-slate-800/50"
-            type="button"
-            @click="select(cid)"
-          >
-            {{ primitiveLabel(cid) }}
-          </button>
+        <div class="rounded border border-slate-700 bg-slate-900/40 p-2 space-y-2">
+          <div class="flex items-center justify-between">
+            <div class="text-sm font-semibold">关键关系</div>
+            <div class="text-[11px] text-emerald-300" v-if="compositeKeyRelations.length">deterministic-composite</div>
+          </div>
+
+          <div v-if="compositeKeyRelations.length === 0" class="text-sm text-slate-400">无</div>
+          <div v-else class="flex flex-wrap gap-2">
+            <button
+              v-for="rel in compositeKeyRelations"
+              :key="rel.id"
+              class="text-xs px-2 py-1 rounded border border-slate-700 hover:bg-slate-800/40"
+              type="button"
+              @click="select(rel.id)"
+            >
+              <span class="font-mono">{{ relSymbol(rel.relationType) }}</span>
+              <span class="ml-1">{{ relName(rel.relationType) }}</span>
+            </button>
+          </div>
         </div>
+
+        <div class="rounded border border-slate-700 bg-slate-900/40 p-2 space-y-2">
+          <div class="flex items-center justify-between">
+            <div class="text-sm font-semibold">模板参数 / 组成</div>
+            <div class="flex items-center gap-2">
+              <button
+                class="text-xs px-2 py-1 rounded border border-slate-600 hover:border-sky-500/70 hover:bg-slate-800/60 disabled:opacity-50"
+                type="button"
+                :disabled="!hasTemplateParams"
+                @click="copyTemplateParams"
+              >
+                复制参数
+              </button>
+              <button
+                class="text-xs px-2 py-1 rounded border border-slate-600 hover:border-sky-500/70 hover:bg-slate-800/60"
+                type="button"
+                :disabled="!composite"
+                @click="copyCompositeJson"
+              >
+                导出组合
+              </button>
+            </div>
+          </div>
+
+          <div v-if="hasTemplateParams" class="grid grid-cols-2 gap-2">
+            <div
+              v-for="item in compositeParams"
+              :key="item.key"
+              class="rounded border border-slate-700 bg-slate-950/30 px-2 py-1"
+            >
+              <div class="text-[11px] text-slate-400">{{ item.key }}</div>
+              <div class="text-sm font-mono">{{ item.value }}</div>
+            </div>
+          </div>
+          <div v-else class="text-sm text-slate-400">暂无模板参数</div>
+
+          <div class="pt-2 border-t border-slate-800/60 space-y-1">
+            <div class="text-xs text-slate-400">children</div>
+            <div class="flex flex-wrap gap-2">
+              <button
+                v-for="cid in (composite?.children ?? [])"
+                :key="cid"
+                class="text-xs px-2 py-1 rounded border border-slate-700 hover:bg-slate-800/50"
+                type="button"
+                @click="select(cid)"
+              >
+                {{ primitiveLabel(cid) }}
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div v-if="copyHint" class="text-xs text-emerald-300">{{ copyHint }}</div>
       </div>
 
       <div v-else class="text-sm text-slate-400">
@@ -401,6 +505,7 @@
 <script setup lang="ts">
 import { computed, watch, ref, onMounted } from "vue";
 import { useGeometryStore } from "@/stores/geometry";
+import { computeCompositeProperties } from "@/core/geometry/properties";
 import type { SaveIndexEntryV1 } from "@/storage/types";
 
 const geometry = useGeometryStore();
@@ -431,6 +536,65 @@ const compositeParams = computed(() => {
   return entries.map(([key, value]) => ({ key, value }));
 });
 const hasTemplateParams = computed(() => compositeParams.value.length > 0);
+
+const compositeProps = computed(() => {
+  if (!composite.value) return null;
+  try {
+    return computeCompositeProperties(composite.value, geometry.scene);
+  } catch (e) {
+    return null;
+  }
+});
+
+const compositeEdges = computed(() => compositeProps.value?.edges ?? []);
+const compositeAngles = computed(() => compositeProps.value?.angles ?? []);
+const compositeAngleSumDeg = computed(() =>
+  compositeAngles.value.reduce((sum, a) => sum + (a?.angleDeg ?? 0), 0)
+);
+
+const compositeEdgeRows = computed(() =>
+  compositeEdges.value.map((edge, idx) => {
+    const seg = geometry.scene.segments[edge.segmentId];
+    const label = seg?.label ?? `e${idx + 1}`;
+    const a = geometry.scene.points[edge.startPointId];
+    const b = geometry.scene.points[edge.endPointId];
+    const endpointLabel = `${a?.label ?? edge.startPointId} - ${b?.label ?? edge.endPointId}`;
+
+    return {
+      id: edge.segmentId,
+      label,
+      endpointLabel,
+      length: edge.length,
+    };
+  })
+);
+
+const compositeAngleRows = computed(() =>
+  compositeAngles.value.map((angle, idx) => {
+    const vertexLabel = geometry.scene.points[angle.vertexPointId]?.label ?? angle.vertexPointId;
+    const prevSegLabel = angle.prevSegmentId ? primitiveLabel(angle.prevSegmentId) : "?";
+    const nextSegLabel = angle.nextSegmentId ? primitiveLabel(angle.nextSegmentId) : "?";
+
+    return {
+      id: `${angle.vertexPointId}-${idx}`,
+      vertexLabel,
+      prevSegLabel,
+      nextSegLabel,
+      angleDeg: angle.angleDeg,
+    };
+  })
+);
+
+const compositeKeyRelations = computed(() => {
+  if (!composite.value) return [] as any[];
+  const cmpId = composite.value.id;
+  return Object.values(geometry.scene.relations ?? {}).filter((rel: any) => {
+    const source = rel?.source ?? rel?.["source"];
+    const matchedComposite = rel?.compositeId === cmpId;
+    const sameSegments = (rel?.entityIds ?? []).every((id: string) => composite.value?.children?.includes?.(id));
+    return source === "deterministic-composite" && (matchedComposite || sameSegments);
+  });
+});
 
 const kind = computed(() => {
   if (!selectedId.value) return null;
@@ -500,6 +664,13 @@ watch(
   { flush: "post" }
 );
 
+watch(
+  () => selectedId.value,
+  () => {
+    copyHint.value = null;
+  }
+);
+
 /** Step2：创建点表单状态 */
 const newX = ref("0");
 const newY = ref("0");
@@ -511,6 +682,7 @@ const saves = ref<SaveIndexEntryV1[]>([]);
 const isSaving = ref(false);
 const saveMsg = ref<string | null>(null);
 const saveMsgOk = ref(true);
+const copyHint = ref<string | null>(null);
 
 /** 导入 */
 const importInputRef = ref<HTMLInputElement | null>(null);
@@ -706,6 +878,49 @@ async function onImportFile(evt: Event) {
     saveMsgOk.value = false;
     saveMsg.value = e?.message ?? "导入失败";
   }
+}
+
+async function safeCopyToClipboard(text: string, okMessage: string) {
+  copyHint.value = null;
+  if (!(navigator && navigator.clipboard)) {
+    copyHint.value = "复制失败：当前环境不支持剪贴板";
+    return;
+  }
+
+  try {
+    await navigator.clipboard.writeText(text);
+    copyHint.value = okMessage;
+  } catch (e: any) {
+    copyHint.value = e?.message ?? "复制失败";
+  }
+}
+
+async function copyTemplateParams() {
+  if (!hasTemplateParams.value || !composite.value) return;
+  const json = JSON.stringify(composite.value.templateParams, null, 2);
+  await safeCopyToClipboard(json, "已复制模板参数");
+}
+
+async function copyCompositeJson() {
+  if (!composite.value) return;
+
+  const payload = {
+    id: composite.value.id,
+    templateKey: composite.value.templateKey ?? null,
+    templateParams: composite.value.templateParams ?? null,
+    children: composite.value.children,
+    properties: compositeProps.value
+      ? {
+          perimeter: compositeProps.value.perimeter,
+          area: compositeProps.value.area,
+          edges: compositeProps.value.edges.map((e) => ({ id: e.segmentId, length: e.length })),
+          angles: compositeProps.value.angles.map((a) => ({ vertex: a.vertexPointId, angleDeg: a.angleDeg })),
+        }
+      : undefined,
+  };
+
+  const json = JSON.stringify(payload, null, 2);
+  await safeCopyToClipboard(json, "已复制组合摘要 JSON");
 }
 
 /** ✅ 旧版功能：关系符号/名称 + label 拼接（完全沿用你旧版） */

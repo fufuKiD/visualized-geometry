@@ -4,6 +4,7 @@ import type {
   RelationId,
   GeometryId,
   RelationType,
+  RelationSource,
 } from './types';
 
 export interface RelationInit {
@@ -11,6 +12,9 @@ export interface RelationInit {
   label?: string;
   relationType: RelationType;
   entityIds: GeometryId[];
+  source?: RelationSource;
+  compositeId?: GeometryId;
+  meta?: Record<string, unknown>;
 }
 
 function createRelationId(): RelationId {
@@ -35,5 +39,8 @@ export function createRelation(init: RelationInit): Relation {
     type: 'relation',
     relationType: init.relationType,
     entityIds: [...entityIds],
+    source: init.source,
+    compositeId: init.compositeId,
+    meta: init.meta,
   };
 }

@@ -33,8 +33,13 @@ export function drawComposite(
   ctx.save();
 
   const isSelected = selection.selectedIds.has(composite.id);
-  const fill = isSelected ? "rgba(59, 130, 246, 0.10)" : "rgba(59, 130, 246, 0.05)";
-  const stroke = isSelected ? "#60a5fa" : "#93c5fd";
+  const isHovered = selection.hoveredId === composite.id;
+  const fill = isSelected
+    ? "rgba(59, 130, 246, 0.16)"
+    : isHovered
+    ? "rgba(59, 130, 246, 0.10)"
+    : "rgba(59, 130, 246, 0.06)";
+  const stroke = isSelected ? "#60a5fa" : isHovered ? "#7dd3fc" : "#93c5fd";
 
   ctx.beginPath();
   const first = worldToScreen(view, vertices[0]);
@@ -48,10 +53,67 @@ export function drawComposite(
 
   ctx.fillStyle = fill;
   ctx.strokeStyle = stroke;
-  ctx.lineWidth = isSelected ? 2 : 1;
+  ctx.lineWidth = isSelected ? 2.4 : isHovered ? 1.6 : 1;
   ctx.setLineDash([6, 4]);
   ctx.fill();
   ctx.stroke();
 
+  // 标注组合标签（模板 key 或 label），方便在 Canvas 上识别
+  const centroid = polygonCentroid(vertices);
+  const centerScreen = worldToScreen(view, centroid);
+  const label = composite.label ?? composite.templateKey ?? composite.id;
+
+  if (label) {
+    ctx.font = "12px sans-serif";
+    const metrics = ctx.measureText(label);
+    const padding = 4;
+    const boxWidth = metrics.width + padding * 2;
+    const boxHeight = 16;
+    const boxX = centerScreen.x - boxWidth / 2;
+    const boxY = centerScreen.y - boxHeight / 2;
+
+    ctx.fillStyle = "rgba(15, 23, 42, 0.75)";
+    ctx.strokeStyle = stroke;
+    ctx.lineWidth = 1;
+    ctx.fillRect(boxX, boxY, boxWidth, boxHeight);
+    ctx.strokeRect(boxX, boxY, boxWidth, boxHeight);
+
+    ctx.fillStyle = stroke;
+    ctx.fillText(label, centerScreen.x - metrics.width / 2, boxY + boxHeight - padding);
+  }
+
   ctx.restore();
+}
+
+function polygonCentroid(vertices: { x: number; y: number }[]): { x: number; y: number } {
+  const n = vertices.length;
+  if (n === 0) return { x: 0, y: 0 };
+
+  let areaAcc = 0;
+  let cx = 0;
+  let cy = 0;
+
+  for (let i = 0; i < n; i++) {
+    const p = vertices[i];
+    const q = vertices[(i + 1) % n];
+    const cross = p.x * q.y - q.x * p.y;
+    areaAcc += cross;
+    cx += (p.x + q.x) * cross;
+    cy += (p.y + q.y) * cross;
+  }
+
+  areaAcc *= 0.5;
+  if (Math.abs(areaAcc) < 1e-6) {
+    // 退化或极小面积时，退回到简单平均值
+    const sum = vertices.reduce(
+      (acc, v) => ({ x: acc.x + v.x, y: acc.y + v.y }),
+      { x: 0, y: 0 }
+    );
+    return { x: sum.x / n, y: sum.y / n };
+  }
+
+  return {
+    x: cx / (6 * areaAcc),
+    y: cy / (6 * areaAcc),
+  };
 }

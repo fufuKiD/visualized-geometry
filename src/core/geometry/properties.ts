@@ -75,6 +75,23 @@ export interface CompositeProperties {
   edges: CompositeEdgeProperties[];
   perimeter: number;
   area: number;
+  /** 按顺时针顺序的顶点内角集合 */
+  angles: CompositeAngleProperties[];
+  /** 内角计算所用的顺时针顶点序列（pointId） */
+  vertexPointIds: GeometryId[];
+}
+
+/**
+ * 组合图形顶点的内角属性
+ */
+export interface CompositeAngleProperties {
+  vertexPointId: GeometryId;
+  /** 顶点的“上一条边”对应的线段 ID（方向已忽略，取无向匹配） */
+  prevSegmentId?: GeometryId;
+  /** 顶点的“下一条边”对应的线段 ID（方向已忽略，取无向匹配） */
+  nextSegmentId?: GeometryId;
+  angleRad: number;
+  angleDeg: number;
 }
 
 /* ================= 工具函数：基础几何计算 ================= */
@@ -104,6 +121,27 @@ export function computePolygonArea(points: Vec2Like[]): number {
   }
 
   return Math.abs(sum) / 2;
+}
+
+/**
+ * 计算多边形的带符号面积（>0 表示逆时针，<0 表示顺时针），用于判断顶点序方向。
+ */
+function computeSignedPolygonArea(points: Vec2Like[]): number {
+  const n = points.length;
+  if (n < 3) return 0;
+
+  let sum = 0;
+  for (let i = 0; i < n; i++) {
+    const p = points[i];
+    const next = points[(i + 1) % n];
+    sum += p.x * next.y - next.x * p.y;
+  }
+
+  return sum / 2;
+}
+
+function makeUndirectedSegmentKey(a: GeometryId, b: GeometryId): string {
+  return a < b ? `${a}|${b}` : `${b}|${a}`;
 }
 
 /* ================= FR5.1 点：数值坐标 ================= */
@@ -278,20 +316,38 @@ export function computeCompositeProperties(
   // 周长：所有边长求和
   const perimeter = edges.reduce((sum, e) => sum + e.length, 0);
 
-  // 面积：基于顶点列表使用 shoelace 公式
-  const vertices: Vec2Like[] = [];
+  // 顶点：使用每条边的起点作为顶点列表，随后按顺时针方向归一化
+  const vertices = edges
+    .map((edge) => {
+      const p = scene.points[edge.startPointId];
+      return p ? { pointId: edge.startPointId, point: p } : null;
+    })
+    .filter(Boolean) as { pointId: GeometryId; point: Vec2Like }[];
+
+  const signedArea = computeSignedPolygonArea(vertices.map((v) => v.point));
+  const clockwiseVertices = signedArea <= 0 ? vertices : [...vertices].reverse();
+
+  // 面积：基于顺时针顶点列表使用 shoelace 公式（绝对值）
+  const area = computePolygonArea(clockwiseVertices.map((v) => v.point));
+
+  // 内角计算需要快速获取“无向边 → 线段 ID”的映射
+  const segmentKeyMap = new Map<string, GeometryId>();
   for (const edge of edges) {
-    const p = scene.points[edge.startPointId];
-    if (!p) continue;
-    vertices.push(p);
+    segmentKeyMap.set(
+      makeUndirectedSegmentKey(edge.startPointId, edge.endPointId),
+      edge.segmentId
+    );
   }
 
-  const area = computePolygonArea(vertices);
+  const angles = buildCompositeAngles(clockwiseVertices, segmentKeyMap);
+  const vertexPointIds = clockwiseVertices.map((v) => v.pointId);
 
   return {
     edges,
     perimeter,
     area,
+    angles,
+    vertexPointIds,
   };
 }
 
@@ -309,4 +365,52 @@ export function computeCompositePropertiesById(
     );
   }
   return computeCompositeProperties(cmp, scene);
+}
+
+/**
+ * 计算顺时针顶点序上的内角集合。
+ */
+function buildCompositeAngles(
+  vertices: { pointId: GeometryId; point: Vec2Like }[],
+  segmentKeyMap: Map<string, GeometryId>
+): CompositeAngleProperties[] {
+  const n = vertices.length;
+  if (n < 3) return [];
+
+  const angles: CompositeAngleProperties[] = [];
+
+  for (let i = 0; i < n; i++) {
+    const prev = vertices[(i - 1 + n) % n];
+    const curr = vertices[i];
+    const next = vertices[(i + 1) % n];
+
+    const v1 = {
+      x: prev.point.x - curr.point.x,
+      y: prev.point.y - curr.point.y,
+    };
+    const v2 = {
+      x: next.point.x - curr.point.x,
+      y: next.point.y - curr.point.y,
+    };
+
+    const cross = v1.x * v2.y - v1.y * v2.x;
+    const dot = v1.x * v2.x + v1.y * v2.y;
+
+    let angleRad = Math.atan2(Math.abs(cross), dot);
+    if (!Number.isFinite(angleRad)) angleRad = 0;
+    const angleDeg = (angleRad * 180) / Math.PI;
+
+    const prevKey = makeUndirectedSegmentKey(prev.pointId, curr.pointId);
+    const nextKey = makeUndirectedSegmentKey(curr.pointId, next.pointId);
+
+    angles.push({
+      vertexPointId: curr.pointId,
+      prevSegmentId: segmentKeyMap.get(prevKey),
+      nextSegmentId: segmentKeyMap.get(nextKey),
+      angleRad,
+      angleDeg,
+    });
+  }
+
+  return angles;
 }

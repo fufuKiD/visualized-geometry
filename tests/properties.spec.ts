@@ -190,4 +190,37 @@ describe("Geometry properties (FR5)", () => {
     // 面积：6
     expect(almostEqual(props.area, 6)).toBe(true);
   });
+
+  it("FR5.4 - 组合图形内角按顺时针输出", () => {
+    const scene = createEmptyScene();
+
+    const pa = createPoint({ xExpr: "0", yExpr: "0" });
+    const pb = createPoint({ xExpr: "3", yExpr: "0" });
+    const pc = createPoint({ xExpr: "3", yExpr: "4" });
+
+    scene.points[pa.id] = pa;
+    scene.points[pb.id] = pb;
+    scene.points[pc.id] = pc;
+
+    const segAB = createSegment({ startPointId: pa.id, endPointId: pb.id });
+    const segBC = createSegment({ startPointId: pb.id, endPointId: pc.id });
+    const segCA = createSegment({ startPointId: pc.id, endPointId: pa.id });
+
+    scene.segments[segAB.id] = segAB;
+    scene.segments[segBC.id] = segBC;
+    scene.segments[segCA.id] = segCA;
+
+    const triangle = createComposite({ children: [segAB.id, segBC.id, segCA.id] });
+    scene.composites[triangle.id] = triangle;
+
+    const props = computeCompositeProperties(triangle, scene);
+
+    expect(props.angles.length).toBe(3);
+
+    const angleSum = props.angles.reduce((sum, a) => sum + a.angleDeg, 0);
+    expect(almostEqual(angleSum, 180)).toBe(true);
+
+    const rightAngle = props.angles.find((a) => almostEqual(a.angleDeg, 90));
+    expect(rightAngle).toBeTruthy();
+  });
 });

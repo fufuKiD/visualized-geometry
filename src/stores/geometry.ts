@@ -7,6 +7,7 @@ import type {
   Circle,
   Relation,
   RelationType,
+  CompositeShape,
 } from "@/core/geometry/types";
 
 import { createRelation } from "@/core/geometry/relation";
@@ -244,6 +245,39 @@ function deriveCountersFromScene(scene: GeometryScene): { nextIdCounter: number;
   return {
     nextIdCounter: max >= 0 ? max + 1 : 0,
     nextLabelIndex: labelCount,
+  };
+}
+
+function relationKey(type: RelationType, entityIds: string[]): string {
+  return `${type}|${[...entityIds].sort().join(",")}`;
+}
+
+function buildCompositeSubScene(
+  composite: CompositeShape,
+  scene: GeometryScene
+): GeometryScene | null {
+  const segments: Record<string, Segment> = {};
+  const points: Record<string, Point> = {};
+
+  for (const childId of composite.children ?? []) {
+    const seg = scene.segments[childId];
+    if (!seg) continue;
+    segments[seg.id] = seg;
+
+    const p1 = scene.points[seg.startPointId];
+    const p2 = scene.points[seg.endPointId];
+    if (p1) points[p1.id] = p1;
+    if (p2) points[p2.id] = p2;
+  }
+
+  if (Object.keys(segments).length === 0) return null;
+
+  return {
+    points,
+    segments,
+    circles: {},
+    relations: {},
+    composites: {},
   };
 }
 
@@ -507,8 +541,7 @@ export const useGeometryStore = defineStore("geometry", {
     },
 
     addManualRelation(relationType: RelationType, entityIds: string[]) {
-      const rel = createRelation({ relationType, entityIds });
-      (rel as any).source = "manual";
+      const rel = createRelation({ relationType, entityIds, source: "manual" });
       this.scene.relations[rel.id] = rel;
       this.bumpSceneRevision();
       return rel.id;
@@ -639,13 +672,17 @@ export const useGeometryStore = defineStore("geometry", {
     recomputeDeterministicRelations() {
       const keep: Record<string, Relation> = {};
       for (const [rid, rel] of Object.entries(this.scene.relations)) {
-        const src = (rel as any).source ?? "deterministic";
-        if (src !== "deterministic") keep[rid] = rel;
+        const src = rel.source ?? (rel as any).source ?? "deterministic";
+        if (src !== "deterministic" && src !== "deterministic-composite") keep[rid] = rel;
       }
 
-      const basics: BasicRelation[] = detectDeterministicRelations(this.scene);
-      const deterministic: Record<string, Relation> = {};
+      const deterministicByKey: Record<string, Relation> = {};
+      const upsertDeterministic = (rel: Relation) => {
+        const key = relationKey(rel.relationType, rel.entityIds);
+        deterministicByKey[key] = rel;
+      };
 
+      const basics: BasicRelation[] = detectDeterministicRelations(this.scene);
       for (const br of basics) {
         let entityIds: string[] = [];
 
@@ -653,8 +690,6 @@ export const useGeometryStore = defineStore("geometry", {
           case "parallel":
           case "perpendicular":
           case "equal_length":
-            entityIds = [...br.segmentIds];
-            break;
           case "concurrent":
             entityIds = [...br.segmentIds];
             break;
@@ -663,14 +698,55 @@ export const useGeometryStore = defineStore("geometry", {
             break;
         }
 
-        const rel = createRelation({ relationType: br.kind, entityIds });
-        (rel as any).source = "deterministic";
-        deterministic[rel.id] = rel;
+        const rel = createRelation({ relationType: br.kind, entityIds, source: "deterministic" });
+        upsertDeterministic(rel);
       }
 
-      this.scene.relations = { ...keep, ...deterministic };
-      
-      // ⭐⭐⭐ 关键修复：确保 Canvas 感知关系层变化
+      // 在组合范围内再跑一次确定性关系检测，标记 source 为 deterministic-composite
+      for (const cmp of Object.values(this.scene.composites)) {
+        const subScene = buildCompositeSubScene(cmp, this.scene);
+        if (!subScene) continue;
+
+        const subBasics = detectDeterministicRelations(subScene);
+        for (const br of subBasics) {
+          let entityIds: string[] = [];
+
+          switch (br.kind) {
+            case "parallel":
+            case "perpendicular":
+            case "equal_length":
+            case "concurrent":
+              entityIds = [...br.segmentIds];
+              break;
+            case "collinear":
+              entityIds = [...br.pointIds];
+              break;
+          }
+
+          const rel = createRelation({
+            relationType: br.kind,
+            entityIds,
+            source: "deterministic-composite",
+            compositeId: cmp.id,
+          });
+
+          const key = relationKey(rel.relationType, rel.entityIds);
+          const existing = deterministicByKey[key];
+
+          if (existing) {
+            deterministicByKey[key] = {
+              ...existing,
+              source: "deterministic-composite",
+              compositeId: cmp.id,
+            };
+          } else {
+            deterministicByKey[key] = rel;
+          }
+        }
+      }
+
+      this.scene.relations = { ...keep, ...deterministicByKey };
+
       this.bumpSceneRevision();
     },
 
@@ -1401,7 +1477,7 @@ export const useGeometryStore = defineStore("geometry", {
 
         const rid = this.addManualRelation(r.type as any, entityIds);
         const stored = this.scene.relations[rid];
-        (stored as any).source = "ai";
+        if (stored) stored.source = "ai";
       }
 
       this.bumpSceneRevision();

@@ -53,6 +53,17 @@ export interface CirclePrimitive extends BasePrimitive {
 }
 
 /**
+ * 关系来源标记：用于区分手动、自动检测、AI、组合派生等来源。
+ */
+export type RelationSource =
+  | 'manual'
+  | 'deterministic'
+  | 'deterministic-composite'
+  | 'ai'
+  | 'template'
+  | string;
+
+/**
  * 几何关系类型：先用字符串，后面 FR6 再细化也方便
  */
 export type RelationType =
@@ -72,6 +83,12 @@ export interface RelationPrimitive extends BasePrimitive {
   relationType: RelationType;
   /** 参与关系的实体 ID 列表，如线段 ID、点 ID 等 */
   entityIds: GeometryId[];
+  /** 来源标记：manual / deterministic / deterministic-composite / ai / template / ... */
+  source?: RelationSource;
+  /** 若关系由某个组合图形派生，记录该组合 ID，便于 UI 展示与导出 */
+  compositeId?: GeometryId;
+  /** 可选扩展字段，存储额外标签或上下文 */
+  meta?: Record<string, unknown>;
 }
 
 /**

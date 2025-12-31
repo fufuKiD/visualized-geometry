@@ -209,5 +209,24 @@ describe('Composite Shape (FR1.4)', () => {
       expect(res.ok).toBe(false);
       expect(res.message).toContain('至少需要 3 个点');
     });
+
+    it('组合派生的确定性关系会写入 relations 并标记来源', () => {
+      const store = useGeometryStore();
+      store.clearAll();
+      const res = store.createCompositeFromTemplate('square', { side: 2 });
+      expect(res.ok).toBe(true);
+
+      const rels = Object.values(store.scene.relations);
+      const compositeRels = rels.filter((r: any) => r.source === 'deterministic-composite');
+
+      expect(compositeRels.length).toBeGreaterThan(0);
+      expect(compositeRels.some((r: any) => r.relationType === 'equal_length')).toBe(true);
+      expect(
+        compositeRels.some(
+          (r: any) => r.relationType === 'parallel' || r.relationType === 'perpendicular'
+        )
+      ).toBe(true);
+      expect(compositeRels.every((r: any) => r.compositeId === res.id)).toBe(true);
+    });
   });
 });
