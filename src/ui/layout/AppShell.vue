@@ -13,6 +13,13 @@
         <!-- 模式切换（basic / ai），内部已连到 ui store -->
         <ModeSwitch />
 
+        <button
+          type="button"
+          class="inline-flex items-center rounded-md border border-slate-700/70 px-2 py-1 text-[11px] text-slate-200 bg-slate-800/80 hover:border-indigo-300 hover:bg-slate-800"
+          title="清空当前场景（不可撤销）"
+          @click="onClearScene"
+        >新建空白</button>
+
         <!-- 桌面：左创建开关 -->
         <button
           type="button"
@@ -282,8 +289,11 @@
         <GeometryToolSelector orientation="horizontal" />
 
         <div class="px-3 py-2 grid grid-cols-2 gap-2 text-[11px]">
+          <button type="button" :class="['w-full', primaryButton]" @click="onClearScene">新建空白</button>
           <button v-for="tpl in templateOptions" :key="tpl.key" type="button" :class="['w-full', primaryButton]" @click="createTemplate(tpl.key)">{{ tpl.label }}</button>
         </div>
+
+        <p class="px-3 text-[10px] text-amber-200/90">提示：新建空白会清空当前场景且不可撤销。</p>
 
         <div class="px-3 pb-3 space-y-2">
           <div class="text-[11px] font-semibold text-slate-200">参数/表达式模板</div>
@@ -330,7 +340,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from "vue";
+import { computed, onMounted, onBeforeUnmount, reactive, ref, watch } from "vue";
 import { parseExpression, ExpressionError } from "@/core/expression/expression";
 
 import CanvasView from "../../canvas/CanvasView.vue";
@@ -350,14 +360,47 @@ const geometry = useGeometryStore();
 const viewStore = useViewStore();
 const selectedId = computed(() => geometry.selectedId);
 
+const PREFS_KEY = "vg:ui:prefs:v1";
+
+function isTypingNow(): boolean {
+  const el = document.activeElement as HTMLElement | null;
+  if (!el) return false;
+  const tag = el.tagName;
+  return tag === "INPUT" || tag === "TEXTAREA" || el.isContentEditable;
+}
+
+function readPreferences() {
+  try {
+    const raw = localStorage.getItem(PREFS_KEY);
+    if (!raw) return;
+    const parsed = JSON.parse(raw);
+    if (typeof parsed.autoCenterOnCreate === "boolean") {
+      autoCenterOnCreate.value = parsed.autoCenterOnCreate;
+    }
+  } catch {
+    // ignore
+  }
+}
+
+function persistPreferences() {
+  try {
+    const payload = { autoCenterOnCreate: autoCenterOnCreate.value };
+    localStorage.setItem(PREFS_KEY, JSON.stringify(payload));
+  } catch {
+    // ignore
+  }
+}
+
 const buttonBase = "inline-flex items-center justify-center rounded border border-slate-700 bg-slate-900/40 px-3 py-1 text-[11px] font-semibold text-slate-200 hover:border-indigo-300 hover:bg-slate-800/70 transition-colors";
 const primaryButton = `${buttonBase}`;
 const creationToggleBase = `${buttonBase}`;
 const creationToggleActive = "border-indigo-300/80 text-indigo-50 bg-slate-900/80 shadow-[0_0_0_1px_rgba(129,140,248,0.4)]";
 
 const leftOpen = ref(false);
-const autoCenterOnCreate = ref(true);
+const autoCenterOnCreate = ref(false);
 const rightOpen = computed(() => (ui.mode === "basic" ? ui.isRightPanelOpen : ui.isAiPanelOpen));
+
+watch(autoCenterOnCreate, () => persistPreferences());
 
 type TemplateKey =
   | "right_triangle"
@@ -550,11 +593,27 @@ onMounted(() => {
 
   // 不强制提示，避免打扰；你要排查可以临时打开下面日志
   // console.log("[VG] auto-restore:", res);
+
+  readPreferences();
+  window.addEventListener("keydown", handleGlobalKeydown);
+});
+
+onBeforeUnmount(() => {
+  window.removeEventListener("keydown", handleGlobalKeydown);
 });
 
 function toggleRight() {
   if (ui.mode === "basic") ui.toggleRightPanel();
   else ui.toggleAiPanel();
+}
+
+function handleGlobalKeydown(evt: KeyboardEvent) {
+  if (isTypingNow()) return;
+  const mod = evt.metaKey || evt.ctrlKey;
+  if (mod && evt.shiftKey && evt.key.toLowerCase() === "n") {
+    evt.preventDefault();
+    onClearScene();
+  }
 }
 
 const selectedLabel = computed(() => {
@@ -578,6 +637,13 @@ function onDeleteSelected() {
   if (!id) return;
   geometry.deleteElementById(id);
   geometry.clearSelection();
+}
+
+function onClearScene() {
+  const confirmed = window.confirm("确认清空当前场景？此操作不可撤销。");
+  if (!confirmed) return;
+  geometry.clearAll();
+  viewStore.reset();
 }
 
 function resetCreateForm() {

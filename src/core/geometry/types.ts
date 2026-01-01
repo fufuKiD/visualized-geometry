@@ -100,6 +100,8 @@ export interface CompositeShape extends BasePrimitive {
   children: GeometryId[];
   /** 是否拥有其点（true 时删除组合会级联删除这些点及其依赖） */
   ownsPoints?: boolean;
+  /** 可选：仅删除这些点（子集所有权），若未提供则由 ownsPoints 决定是否删除所有点 */
+  ownedPointIds?: GeometryId[];
   /** 可选：组合图形模板标识，如 "right_triangle" / "isosceles_triangle" 等 */
   templateKey?: string;
   /** 可选：记录模板参数，便于属性面板展示与复现 */

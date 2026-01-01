@@ -12,6 +12,8 @@ export interface CompositeInit {
   children: GeometryId[];
   /** 组合是否拥有其点，true 时删除组合会级联删除这些点及其依赖 */
   ownsPoints?: boolean;
+  /** 可选：仅删除指定的点（子集所有权）；若不提供则由 ownsPoints 决定是否删除全部点 */
+  ownedPointIds?: GeometryId[];
   /** 可选：组合图形模板标识，如 "right_triangle" / "isosceles_triangle" 等 */
   templateKey?: string;
   /** 可选：模板参数，便于展示与导出 */
@@ -39,6 +41,7 @@ export function createComposite(init: CompositeInit): CompositeShape {
     type: "composite",
     children: [...children],
     ownsPoints: init.ownsPoints ?? false,
+    ownedPointIds: init.ownedPointIds ? [...init.ownedPointIds] : undefined,
     templateKey: init.templateKey,
     templateParams: init.templateParams,
   };

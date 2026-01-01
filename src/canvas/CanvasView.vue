@@ -23,7 +23,7 @@ import {
   type Vec2,
   type SelectionState,
 } from "@/canvas/types";
-import { screenToWorld, panByPixels, zoomAt } from "@/canvas/utils/geom";
+import { screenToWorld, panByPixels, zoomAt, worldToScreen } from "@/canvas/utils/geom";
 import { hitTestScene } from "@/canvas/utils/hitTest";
 import { useViewStore } from "@/stores/view";
 
@@ -48,13 +48,26 @@ const selectionState: SelectionState = {
 let draggingPointId: string | null = null;
 
 // 线段工具的第一点击点
-let pendingSegmentStartPointId: string | null = null;
+interface PointMeta {
+  id: string;
+  created: boolean;
+}
+let pendingSegmentStartPoint: PointMeta | null = null;
 
 // 圆工具的圆心点
-let pendingCircleCenterPointId: string | null = null;
+let pendingCircleCenterPoint: PointMeta | null = null;
 
 // 组合工具：收集多边形顶点
-let pendingCompositePointIds: string[] = [];
+let pendingCompositePoints: PointMeta[] = [];
+let compositePreviewScreen: Vec2 | null = null;
+
+// 拖拽候选点（任意工具，只要点击了点并略微拖动就开始移动）
+let pendingDragCandidateId: string | null = null;
+let dragStartScreen: Vec2 | null = null;
+let isDraggingPoint = false;
+
+const POINT_REUSE_TOLERANCE_PX = 14;
+const DRAG_THRESHOLD_PX = 6;
 
 /** Space + 拖拽平移 */
 let spaceDown = false;
@@ -77,16 +90,6 @@ type ResizeAnchor = {
   expiresAt: number;
 };
 let resizeAnchor: ResizeAnchor | null = null;
-const ANCHOR_TTL_MS = 500;
-
-function armResizeAnchor(evt: PointerEvent, world: Vec2) {
-  resizeAnchor = {
-    clientX: evt.clientX,
-    clientY: evt.clientY,
-    world: { ...world },
-    expiresAt: performance.now() + ANCHOR_TTL_MS,
-  };
-}
 
 function isTypingNow(): boolean {
   const el = document.activeElement as HTMLElement | null;
@@ -152,14 +155,101 @@ function applyResizeAnchorIfNeeded(canvas: HTMLCanvasElement) {
 function renderAll() {
   if (!ctx) return;
   renderScene(ctx, geometryStore.scene, viewState, selectionState);
+  drawCompositePreview();
+}
+
+function drawCompositePreview() {
+  if (!ctx) return;
+  if (geometryStore.currentTool !== "composite") return;
+  if (!compositePreviewScreen) return;
+  if (pendingCompositePoints.length === 0) return;
+
+  const lastMeta = pendingCompositePoints[pendingCompositePoints.length - 1];
+  const lastPt = geometryStore.scene.points[lastMeta.id];
+  if (!lastPt) return;
+
+  const previewWorld = screenToWorld(viewState, compositePreviewScreen);
+  const isInvalid = wouldCreateSelfIntersection(previewWorld, false);
+
+  const lastScreen = worldToScreen(viewState, { x: lastPt.x, y: lastPt.y });
+
+  ctx.save();
+  ctx.strokeStyle = isInvalid ? "rgba(248,113,113,0.9)" : "rgba(96,165,250,0.9)";
+  ctx.lineWidth = 2;
+  ctx.setLineDash([6, 4]);
+  ctx.beginPath();
+  ctx.moveTo(lastScreen.x, lastScreen.y);
+  ctx.lineTo(compositePreviewScreen.x, compositePreviewScreen.y);
+  ctx.stroke();
+  ctx.restore();
+}
+
+function focusElementById(id: string) {
+  selectionState.selectedIds.clear();
+  selectionState.selectedIds.add(id);
+  geometryStore.setSelectedId(id);
+  selectionState.hoveredId = id;
+}
+
+function setDragCandidate(pointId: string, screenPos: Vec2) {
+  pendingDragCandidateId = pointId;
+  dragStartScreen = screenPos;
+  isDraggingPoint = false;
+  draggingPointId = null;
+}
+
+function clearDragState() {
+  draggingPointId = null;
+  pendingDragCandidateId = null;
+  dragStartScreen = null;
+  isDraggingPoint = false;
+}
+
+function clearCompositePreview() {
+  compositePreviewScreen = null;
+}
+
+function findNearestPointWithin(screenPos: Vec2, tolerancePx: number): string | null {
+  let bestId: string | null = null;
+  let bestDist = tolerancePx;
+
+  for (const pt of Object.values(geometryStore.scene.points)) {
+    const sp = worldToScreen(viewState, { x: pt.x, y: pt.y });
+    const dx = sp.x - screenPos.x;
+    const dy = sp.y - screenPos.y;
+    const dist = Math.hypot(dx, dy);
+
+    if (dist <= tolerancePx && (bestId === null || dist < bestDist)) {
+      bestId = pt.id;
+      bestDist = dist;
+    }
+  }
+
+  return bestId;
+}
+
+function resolveOrCreatePointId(evt: PointerEvent, screenPos: Vec2, options: { allowCreate?: boolean } = {}) {
+  const allowCreate = options.allowCreate ?? true;
+  const existingPointId = findNearestPointWithin(screenPos, POINT_REUSE_TOLERANCE_PX);
+
+  if (existingPointId) {
+    return { pointId: existingPointId, created: false };
+  }
+
+  if (!allowCreate) return { pointId: null, created: false };
+
+  const worldPos = screenToWorld(viewState, screenPos);
+  const result = geometryStore.addPointAtWorldPosition(worldPos.x, worldPos.y);
+  return { pointId: result.pointId ?? null, created: result.ok };
 }
 
 watch(
   () => geometryStore.currentTool,
   () => {
-    pendingSegmentStartPointId = null;
-    pendingCircleCenterPointId = null;
-    pendingCompositePointIds = [];
+    pendingSegmentStartPoint = null;
+    pendingCircleCenterPoint = null;
+    pendingCompositePoints = [];
+    clearCompositePreview();
   }
 );
 
@@ -203,9 +293,11 @@ function handleDeleteSelected() {
   selectionState.selectedIds.clear();
   geometryStore.clearSelection();
   selectionState.hoveredId = undefined;
-  draggingPointId = null;
-  pendingSegmentStartPointId = null;
-  pendingCircleCenterPointId = null;
+  clearDragState();
+  pendingSegmentStartPoint = null;
+  pendingCircleCenterPoint = null;
+  pendingCompositePoints = [];
+  clearCompositePreview();
 
   renderAll();
 }
@@ -226,16 +318,13 @@ function handlePointerDownDefault(evt: PointerEvent, screenPos: Vec2, preHit?: R
 
   if (hit) {
     if (hit.kind === "point") {
-      draggingPointId = hit.id;
-      selectionState.selectedIds.clear();
-      selectionState.selectedIds.add(hit.id);
-      geometryStore.setSelectedId(hit.id);
-      selectionState.hoveredId = hit.id;
+      setDragCandidate(hit.id, screenPos);
+      focusElementById(hit.id);
       renderAll();
       return;
     }
 
-    draggingPointId = null;
+    clearDragState();
     selectionState.selectedIds.clear();
     selectionState.selectedIds.add(hit.id);
     geometryStore.setSelectedId(hit.id);
@@ -244,91 +333,110 @@ function handlePointerDownDefault(evt: PointerEvent, screenPos: Vec2, preHit?: R
     return;
   }
 
-  const worldPos = screenToWorld(viewState, screenPos);
-
-  // 若随后发生 resize，做锚定补偿
-  armResizeAnchor(evt, worldPos);
-
-  const result = geometryStore.addPointAtWorldPosition(worldPos.x, worldPos.y);
-
-  if (result.ok && result.pointId) {
-    selectionState.selectedIds.clear();
-    selectionState.selectedIds.add(result.pointId);
-    geometryStore.setSelectedId(result.pointId);
-    selectionState.hoveredId = result.pointId;
+  const { pointId } = resolveOrCreatePointId(evt, screenPos);
+  if (pointId) {
+    setDragCandidate(pointId, screenPos);
+    focusElementById(pointId);
   }
 
   renderAll();
 }
 
-function handlePointerDownComposite(evt: PointerEvent, screenPos: Vec2, preHit?: ReturnType<typeof hitTestScene>) {
+function handlePointerDownComposite(
+  evt: PointerEvent,
+  screenPos: Vec2,
+  preHit?: ReturnType<typeof hitTestScene>
+) {
   const hit = preHit ?? hitTestScene(geometryStore.scene, viewState, screenPos);
 
-  let pointId: string | null = null;
-  if (hit && hit.kind === "point") {
-    pointId = hit.id;
+  if (hit && hit.kind !== "point") {
+    clearDragState();
+    selectHit(hit);
+    return;
   }
 
-  if (!pointId) {
-    const worldPos = screenToWorld(viewState, screenPos);
-    armResizeAnchor(evt, worldPos);
-    const res = geometryStore.addPointAtWorldPosition(worldPos.x, worldPos.y);
-    if (res.ok && res.pointId) pointId = res.pointId;
-  }
-
+  const { pointId, created } = resolveOrCreatePointId(evt, screenPos);
   if (!pointId) return;
+  const pointMeta: PointMeta = { id: pointId, created };
+  const pointWorld = geometryStore.scene.points[pointId];
+  if (!pointWorld) return;
 
-  const firstId = pendingCompositePointIds[0];
-  const alreadyClosed = firstId && pointId === firstId && pendingCompositePointIds.length >= 3;
+  setDragCandidate(pointId, screenPos);
 
-  if (alreadyClosed) {
-    const res = geometryStore.createCompositeFromPointIds([...pendingCompositePointIds]);
-    pendingCompositePointIds = [];
+  const firstMeta = pendingCompositePoints[0];
+  const isClosing = firstMeta && pointId === firstMeta.id && pendingCompositePoints.length >= 3;
+
+  if (isClosing) {
+    const firstWorld = geometryStore.scene.points[firstMeta.id];
+    if (!firstWorld) return;
+    if (wouldCreateSelfIntersection({ x: firstWorld.x, y: firstWorld.y }, true)) {
+      renderAll();
+      return;
+    }
+    const pointIds = pendingCompositePoints.map((item) => item.id);
+    const createdOwnedPointIds = Array.from(
+      new Set(pendingCompositePoints.filter((item) => item.created).map((item) => item.id))
+    );
+    const options = createdOwnedPointIds.length > 0 ? { ownedPointIds: createdOwnedPointIds } : undefined;
+    const res = geometryStore.createCompositeFromPointIds(pointIds, "组合图形", options);
+    pendingCompositePoints = [];
+    clearCompositePreview();
     if (res.ok && res.id) {
       selectionState.selectedIds.clear();
       selectionState.selectedIds.add(res.id);
       geometryStore.setSelectedId(res.id);
+      selectionState.hoveredId = res.id;
     }
     renderAll();
     return;
   }
 
-  // 防重复：连续点相同则忽略
-  if (pendingCompositePointIds[pendingCompositePointIds.length - 1] === pointId) {
+  const lastMeta = pendingCompositePoints[pendingCompositePoints.length - 1];
+  if (lastMeta?.id === pointId) {
     return;
   }
 
-  pendingCompositePointIds.push(pointId);
+  if (wouldCreateSelfIntersection({ x: pointWorld.x, y: pointWorld.y }, false)) {
+    renderAll();
+    return;
+  }
+
+  pendingCompositePoints.push(pointMeta);
   selectionState.selectedIds.clear();
-  pendingCompositePointIds.forEach((id) => selectionState.selectedIds.add(id));
+  pendingCompositePoints.forEach((item) => selectionState.selectedIds.add(item.id));
   geometryStore.setSelectedId(pointId);
   selectionState.hoveredId = pointId;
   renderAll();
 }
 
-function handlePointerDownSegment(screenPos: Vec2, preHit?: ReturnType<typeof hitTestScene>) {
+function handlePointerDownSegment(
+  evt: PointerEvent,
+  screenPos: Vec2,
+  preHit?: ReturnType<typeof hitTestScene>
+) {
   const hit = preHit ?? hitTestScene(geometryStore.scene, viewState, screenPos);
-  if (!hit) return;
 
-  if (hit.kind !== "point") {
+  if (hit && hit.kind !== "point") {
+    clearDragState();
     selectHit(hit);
     return;
   }
 
-  const pointId = hit.id;
+  const { pointId, created } = resolveOrCreatePointId(evt, screenPos);
+  if (!pointId) return;
+  const pointMeta: PointMeta = { id: pointId, created };
 
-  if (!pendingSegmentStartPointId) {
-    pendingSegmentStartPointId = pointId;
-    selectionState.selectedIds.clear();
-    selectionState.selectedIds.add(pointId);
-    geometryStore.setSelectedId(pointId);
-    selectionState.hoveredId = pointId;
+  setDragCandidate(pointId, screenPos);
+
+  if (!pendingSegmentStartPoint) {
+    pendingSegmentStartPoint = pointMeta;
+    focusElementById(pointId);
     renderAll();
     return;
   }
 
-  if (pendingSegmentStartPointId === pointId) {
-    pendingSegmentStartPointId = null;
+  if (pendingSegmentStartPoint.id === pointId) {
+    pendingSegmentStartPoint = null;
     selectionState.selectedIds.clear();
     geometryStore.clearSelection();
     selectionState.hoveredId = undefined;
@@ -336,11 +444,8 @@ function handlePointerDownSegment(screenPos: Vec2, preHit?: ReturnType<typeof hi
     return;
   }
 
-  const result = geometryStore.addSegmentBetweenPoints(
-    pendingSegmentStartPointId,
-    pointId
-  );
-  pendingSegmentStartPointId = null;
+  const result = geometryStore.addSegmentBetweenPoints(pendingSegmentStartPoint.id, pointId);
+  pendingSegmentStartPoint = null;
 
   if (result.ok && result.segmentId) {
     selectionState.selectedIds.clear();
@@ -352,29 +457,34 @@ function handlePointerDownSegment(screenPos: Vec2, preHit?: ReturnType<typeof hi
   renderAll();
 }
 
-function handlePointerDownCircle(screenPos: Vec2, preHit?: ReturnType<typeof hitTestScene>) {
+function handlePointerDownCircle(
+  evt: PointerEvent,
+  screenPos: Vec2,
+  preHit?: ReturnType<typeof hitTestScene>
+) {
   const hit = preHit ?? hitTestScene(geometryStore.scene, viewState, screenPos);
-  if (!hit) return;
 
-  if (hit.kind !== "point") {
+  if (hit && hit.kind !== "point") {
+    clearDragState();
     selectHit(hit);
     return;
   }
 
-  const pointId = hit.id;
+  const { pointId, created } = resolveOrCreatePointId(evt, screenPos);
+  if (!pointId) return;
+  const pointMeta: PointMeta = { id: pointId, created };
 
-  if (!pendingCircleCenterPointId) {
-    pendingCircleCenterPointId = pointId;
-    selectionState.selectedIds.clear();
-    selectionState.selectedIds.add(pointId);
-    geometryStore.setSelectedId(pointId);
-    selectionState.hoveredId = pointId;
+  setDragCandidate(pointId, screenPos);
+
+  if (!pendingCircleCenterPoint) {
+    pendingCircleCenterPoint = pointMeta;
+    focusElementById(pointId);
     renderAll();
     return;
   }
 
-  if (pendingCircleCenterPointId === pointId) {
-    pendingCircleCenterPointId = null;
+  if (pendingCircleCenterPoint.id === pointId) {
+    pendingCircleCenterPoint = null;
     selectionState.selectedIds.clear();
     geometryStore.clearSelection();
     selectionState.hoveredId = undefined;
@@ -382,11 +492,8 @@ function handlePointerDownCircle(screenPos: Vec2, preHit?: ReturnType<typeof hit
     return;
   }
 
-  const result = geometryStore.addCircleFromPoints(
-    pendingCircleCenterPointId,
-    pointId
-  );
-  pendingCircleCenterPointId = null;
+  const result = geometryStore.addCircleFromPoints(pendingCircleCenterPoint.id, pointId);
+  pendingCircleCenterPoint = null;
 
   if (result.ok && result.circleId) {
     selectionState.selectedIds.clear();
@@ -460,8 +567,8 @@ function onPointerDown(evt: PointerEvent) {
   }
 
   const tool = geometryStore.currentTool;
-  if (tool === "segment") return handlePointerDownSegment(screenPos, preHit);
-  if (tool === "circle") return handlePointerDownCircle(screenPos, preHit);
+  if (tool === "segment") return handlePointerDownSegment(evt, screenPos, preHit);
+  if (tool === "circle") return handlePointerDownCircle(evt, screenPos, preHit);
   if (tool === "composite") return handlePointerDownComposite(evt, screenPos, preHit);
 
   handlePointerDownDefault(evt, screenPos, preHit);
@@ -491,8 +598,18 @@ function onPointerMove(evt: PointerEvent) {
     return; // ✅ 小优化：不 hitTest
   }
 
-  // 拖拽点
-  if (geometryStore.currentTool === "point" && draggingPointId) {
+  // 拖拽点（任意工具，只要拖动了某个点就开始更新）
+  if (pendingDragCandidateId && dragStartScreen && (evt.buttons & 1) !== 0) {
+    const dx = screenPos.x - dragStartScreen.x;
+    const dy = screenPos.y - dragStartScreen.y;
+    const dist = Math.hypot(dx, dy);
+    if (!isDraggingPoint && dist >= DRAG_THRESHOLD_PX) {
+      isDraggingPoint = true;
+      draggingPointId = pendingDragCandidateId;
+    }
+  }
+
+  if (isDraggingPoint && draggingPointId) {
     const worldPos = screenToWorld(viewState, screenPos);
     geometryStore.updatePointPosition(draggingPointId, worldPos.x, worldPos.y);
     renderAll();
@@ -502,42 +619,43 @@ function onPointerMove(evt: PointerEvent) {
   // 悬停
   const hit = hitTestScene(geometryStore.scene, viewState, screenPos);
   selectionState.hoveredId = hit ? hit.id : undefined;
+
+  if (geometryStore.currentTool === "composite" && pendingCompositePoints.length > 0) {
+    compositePreviewScreen = screenPos;
+  } else {
+    clearCompositePreview();
+  }
   renderAll();
 }
 
 // 松开：只要在平移就结束
- function onPointerUp(evt: PointerEvent) {
-   if (isPanning) {
-     stopPan(evt);
-     return;
-   }
-   
-   if (draggingPointId) {
-     draggingPointId = null;
-     geometryStore.recomputeDeterministicRelations();
-     geometryStore.bumpSceneRevision();
-     renderAll();
-     return;
-   }
+function onPointerUp(evt: PointerEvent) {
+  if (isPanning) {
+    stopPan(evt);
+    return;
+  }
 
-  // 组合工具：点击空白也允许创建新点后收集，松开时不做额外处理
- 
-    // 点拖拽只由左键开始
-    if (evt.type === "pointerup" && evt.button !== 0) return;
-    draggingPointId = null;
-    // 这里如果以后要做“点击空白处取消选中/创建点”等非拖拽逻辑，
-    // 可以只对左键 pointerup 生效；否则这一段也可以直接不要。
-    // if (evt.type === "pointerup" && evt.button !== 0) return;
- }
-
-function onPointerCancel(evt: PointerEvent) {
-  if (isPanning) stopPan(evt);
-  if (draggingPointId) {
+  if (isDraggingPoint && draggingPointId) {
     draggingPointId = null;
     geometryStore.recomputeDeterministicRelations();
     geometryStore.bumpSceneRevision();
     renderAll();
   }
+
+  clearDragState();
+  clearCompositePreview();
+}
+
+function onPointerCancel(evt: PointerEvent) {
+  if (isPanning) stopPan(evt);
+  if (isDraggingPoint && draggingPointId) {
+    draggingPointId = null;
+    geometryStore.recomputeDeterministicRelations();
+    geometryStore.bumpSceneRevision();
+    renderAll();
+  }
+  clearDragState();
+  clearCompositePreview();
 }
 
 // 也可以绑在 canvas 的 lostpointercapture 上调用同样逻辑
@@ -621,4 +739,56 @@ onBeforeUnmount(() => {
   window.removeEventListener("keydown", handleKeyDown);
   window.removeEventListener("keyup", handleKeyUp);
 });
+
+function segmentsIntersectStrict(a: Vec2, b: Vec2, c: Vec2, d: Vec2): boolean {
+  const cross = (p: Vec2, q: Vec2, r: Vec2) => (q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x);
+  const onSegment = (p: Vec2, q: Vec2, r: Vec2) =>
+    Math.min(p.x, r.x) <= q.x && q.x <= Math.max(p.x, r.x) && Math.min(p.y, r.y) <= q.y && q.y <= Math.max(p.y, r.y);
+
+  const d1 = cross(a, b, c);
+  const d2 = cross(a, b, d);
+  const d3 = cross(c, d, a);
+  const d4 = cross(c, d, b);
+
+  const sharesEndpoint =
+    (a.x === c.x && a.y === c.y) ||
+    (a.x === d.x && a.y === d.y) ||
+    (b.x === c.x && b.y === c.y) ||
+    (b.x === d.x && b.y === d.y);
+  if (sharesEndpoint) return false;
+
+  const intersect = (d1 === 0 && onSegment(a, c, b)) ||
+    (d2 === 0 && onSegment(a, d, b)) ||
+    (d3 === 0 && onSegment(c, a, d)) ||
+    (d4 === 0 && onSegment(c, b, d)) ||
+    (d1 > 0) !== (d2 > 0) && (d3 > 0) !== (d4 > 0);
+
+  return intersect;
+}
+
+function wouldCreateSelfIntersection(next: Vec2, closing: boolean): boolean {
+  if (pendingCompositePoints.length < 2) return false;
+
+  const verts: Vec2[] = [];
+  for (const meta of pendingCompositePoints) {
+    const pt = geometryStore.scene.points[meta.id];
+    if (pt) verts.push({ x: pt.x, y: pt.y });
+  }
+  if (verts.length < 2) return false;
+
+  const newStart = verts[verts.length - 1];
+  const newEnd = closing ? verts[0] : next;
+
+  for (let i = 0; i < verts.length - 1; i++) {
+    const a = verts[i];
+    const b = verts[i + 1];
+
+    const isAdjacentToNew = i === verts.length - 2 || (closing && i === 0);
+    if (isAdjacentToNew) continue;
+
+    if (segmentsIntersectStrict(a, b, newStart, newEnd)) return true;
+  }
+
+  return false;
+}
 </script>

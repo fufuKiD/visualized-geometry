@@ -615,9 +615,15 @@ export const useGeometryStore = defineStore("geometry", {
       const composite = this.scene.composites[compositeId];
       if (!composite) return deleted;
 
+      const ownsAllPoints = Boolean(composite.ownsPoints && (!composite.ownedPointIds || composite.ownedPointIds.length === 0));
+      const ownedPointSet = new Set(composite.ownedPointIds ?? []);
+
       for (const childId of composite.children ?? []) {
         if (this.scene.points[childId]) {
-          for (const id of this.deletePointAndDependents(childId)) deleted.add(id);
+          const shouldDeletePoint = ownsAllPoints || ownedPointSet.has(childId);
+          if (shouldDeletePoint) {
+            for (const id of this.deletePointAndDependents(childId)) deleted.add(id);
+          }
         } else if (this.scene.segments[childId]) {
           delete this.scene.segments[childId];
           deleted.add(childId);
@@ -1010,6 +1016,7 @@ export const useGeometryStore = defineStore("geometry", {
         const composite = createComposite({
           children: [...pointIds, ...segmentIds],
           ownsPoints: true,
+          ownedPointIds: [...pointIds],
           templateKey,
         });
 
@@ -1342,6 +1349,7 @@ export const useGeometryStore = defineStore("geometry", {
         const composite = createComposite({
           children: [...pointIds, ...segmentIds, ...circleIds, ...relationIds],
           ownsPoints: true,
+          ownedPointIds: [...pointIds],
           templateKey,
           templateParams,
         });
@@ -1364,7 +1372,11 @@ export const useGeometryStore = defineStore("geometry", {
     /**
      * 交互式组合图形：使用现有点或新点（已创建）围成多边形，自动补边并生成组合。
      */
-    createCompositeFromPointIds(pointIds: string[], label: string = "组合图形"): StorageResult {
+    createCompositeFromPointIds(
+      pointIds: string[],
+      label: string = "组合图形",
+      options?: { ownedPointIds?: string[] }
+    ): StorageResult {
       if (!Array.isArray(pointIds) || pointIds.length < 3) {
         return { ok: false, message: "至少需要 3 个点" };
       }
@@ -1381,9 +1393,11 @@ export const useGeometryStore = defineStore("geometry", {
           segmentIds.push(segRes.segmentId);
         }
 
+        const ownedPointIds = (options?.ownedPointIds ?? []).filter((id) => pointIds.includes(id));
         const composite = createComposite({
           children: [...pointIds, ...segmentIds],
-          ownsPoints: false,
+          ownsPoints: ownedPointIds.length > 0,
+          ownedPointIds: ownedPointIds.length > 0 ? [...ownedPointIds] : undefined,
           templateKey: "custom_polygon",
           label,
         });
