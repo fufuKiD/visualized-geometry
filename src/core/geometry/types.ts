@@ -39,6 +39,9 @@ export interface SegmentPrimitive extends BasePrimitive {
   type: 'segment';
   startPointId: GeometryId;
   endPointId: GeometryId;
+  /** 交互创建时一并生成的点（用于级联删除） */
+  /** 可选：交互创建时一并生成的点（仅在未被他处复用时随线段级联删除） */
+  ownedPointIds?: GeometryId[];
 }
 
 /**
@@ -50,6 +53,9 @@ export interface CirclePrimitive extends BasePrimitive {
   radiusExpr: string;
   radiusEval: ParsedExpression;
   radius: number;
+  /** 交互创建时一并生成的点（用于级联删除） */
+  /** 可选：交互创建时一并生成的点（仅在未被他处复用时随圆级联删除） */
+  ownedPointIds?: GeometryId[];
 }
 
 /**

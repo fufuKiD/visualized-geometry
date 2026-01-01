@@ -445,7 +445,8 @@ export const useGeometryStore = defineStore("geometry", {
 
     addSegmentBetweenPoints(
       startPointId: string,
-      endPointId: string
+      endPointId: string,
+      options?: { ownedPointIds?: string[] }
     ): AddLineResult {
       if (startPointId === endPointId) {
         return { ok: false, message: "起点和终点不能是同一个点" };
@@ -459,6 +460,7 @@ export const useGeometryStore = defineStore("geometry", {
 
       const id = makeId("S", this.nextIdCounter++);
       const label = `${p1.label ?? "P"}${p2.label ?? "P"}`;
+      const ownedPointIds = (options?.ownedPointIds ?? []).filter((pid) => pid === startPointId || pid === endPointId);
 
       const segment: Segment = {
         id,
@@ -466,6 +468,7 @@ export const useGeometryStore = defineStore("geometry", {
         label,
         startPointId,
         endPointId,
+        ownedPointIds: ownedPointIds.length > 0 ? [...new Set(ownedPointIds)] : undefined,
       };
 
       this.scene.segments[id] = segment;
@@ -509,7 +512,8 @@ export const useGeometryStore = defineStore("geometry", {
 
     addCircleFromPoints(
       centerPointId: string,
-      radiusPointId: string
+      radiusPointId: string,
+      options?: { ownedPointIds?: string[] }
     ): AddCircleResult {
       if (centerPointId === radiusPointId) {
         return { ok: false, message: "圆心和圆上点不能是同一个点" };
@@ -525,6 +529,8 @@ export const useGeometryStore = defineStore("geometry", {
       const rExpr = r.toFixed(3);
       const id = makeId("C", this.nextIdCounter++);
 
+      const ownedPointIds = (options?.ownedPointIds ?? []).filter((pid) => pid === centerPointId || pid === radiusPointId);
+
       const circle: Circle = {
         id,
         type: "circle",
@@ -533,6 +539,7 @@ export const useGeometryStore = defineStore("geometry", {
         radiusExpr: rExpr,
         radiusEval: makeParsedExpressionFallback(rExpr, r),
         radius: r,
+        ownedPointIds: ownedPointIds.length > 0 ? [...new Set(ownedPointIds)] : undefined,
       };
 
       this.scene.circles[id] = circle;
@@ -571,6 +578,30 @@ export const useGeometryStore = defineStore("geometry", {
       return deleted;
     },
 
+    isPointShared(pointId: string, excludingIds: Set<string> = new Set()): boolean {
+      for (const seg of Object.values(this.scene.segments)) {
+        if (excludingIds.has(seg.id)) continue;
+        if (seg.startPointId === pointId || seg.endPointId === pointId) return true;
+      }
+
+      for (const circle of Object.values(this.scene.circles)) {
+        if (excludingIds.has(circle.id)) continue;
+        if (circle.centerPointId === pointId || circle.ownedPointIds?.includes(pointId)) return true;
+      }
+
+      for (const composite of Object.values(this.scene.composites)) {
+        if (excludingIds.has(composite.id)) continue;
+        if (composite.children.includes(pointId) || composite.ownedPointIds?.includes(pointId)) return true;
+      }
+
+      for (const rel of Object.values(this.scene.relations)) {
+        if (excludingIds.has(rel.id)) continue;
+        if (rel.entityIds.includes(pointId)) return true;
+      }
+
+      return false;
+    },
+
     deleteSegment(segmentId: string) {
       if (!this.scene.segments[segmentId]) return;
       delete this.scene.segments[segmentId];
@@ -583,15 +614,33 @@ export const useGeometryStore = defineStore("geometry", {
 
     deleteElementById(targetId: string): DeleteResult {
       const deletedIds = new Set<string>();
+      const ownedPointDeletes: string[] = [];
+      const excludeIds = new Set<string>([targetId]);
 
       if (this.scene.points[targetId]) {
         for (const id of this.deletePointAndDependents(targetId)) deletedIds.add(id);
       } else if (this.scene.segments[targetId]) {
+        const seg = this.scene.segments[targetId];
+        const ownedCandidates = seg.ownedPointIds ? [...new Set(seg.ownedPointIds)] : [];
         delete this.scene.segments[targetId];
         deletedIds.add(targetId);
+
+        for (const pid of ownedCandidates) {
+          if (!this.scene.points[pid]) continue;
+          if (this.isPointShared(pid, excludeIds)) continue;
+          ownedPointDeletes.push(pid);
+        }
       } else if (this.scene.circles[targetId]) {
+        const circle = this.scene.circles[targetId];
+        const ownedCandidates = circle.ownedPointIds ? [...new Set(circle.ownedPointIds)] : [];
         delete this.scene.circles[targetId];
         deletedIds.add(targetId);
+
+        for (const pid of ownedCandidates) {
+          if (!this.scene.points[pid]) continue;
+          if (this.isPointShared(pid, excludeIds)) continue;
+          ownedPointDeletes.push(pid);
+        }
       } else if (this.scene.relations[targetId]) {
         delete this.scene.relations[targetId];
         deletedIds.add(targetId);
@@ -599,6 +648,10 @@ export const useGeometryStore = defineStore("geometry", {
         for (const id of this.deleteCompositeCascade(targetId)) deletedIds.add(id);
       } else {
         return { ok: false, message: "未找到要删除的图元" };
+      }
+
+      for (const pid of ownedPointDeletes) {
+        for (const id of this.deletePointAndDependents(pid)) deletedIds.add(id);
       }
 
       this.pruneRelationsByDeletedIds(deletedIds);

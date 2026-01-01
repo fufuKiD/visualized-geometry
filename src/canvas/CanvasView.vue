@@ -61,6 +61,10 @@ let pendingCircleCenterPoint: PointMeta | null = null;
 let pendingCompositePoints: PointMeta[] = [];
 let compositePreviewScreen: Vec2 | null = null;
 
+// 线段/圆预览
+let segmentPreviewScreen: Vec2 | null = null;
+let circlePreviewScreen: Vec2 | null = null;
+
 // 拖拽候选点（任意工具，只要点击了点并略微拖动就开始移动）
 let pendingDragCandidateId: string | null = null;
 let dragStartScreen: Vec2 | null = null;
@@ -156,6 +160,8 @@ function renderAll() {
   if (!ctx) return;
   renderScene(ctx, geometryStore.scene, viewState, selectionState);
   drawCompositePreview();
+  drawSegmentPreview();
+  drawCirclePreview();
 }
 
 function drawCompositePreview() {
@@ -184,6 +190,55 @@ function drawCompositePreview() {
   ctx.restore();
 }
 
+function drawSegmentPreview() {
+  if (!ctx) return;
+  if (geometryStore.currentTool !== "segment") return;
+  if (!segmentPreviewScreen) return;
+  if (!pendingSegmentStartPoint) return;
+
+  const startPt = geometryStore.scene.points[pendingSegmentStartPoint.id];
+  if (!startPt) return;
+
+  const startScreen = worldToScreen(viewState, { x: startPt.x, y: startPt.y });
+
+  ctx.save();
+  ctx.strokeStyle = "rgba(96,165,250,0.9)";
+  ctx.lineWidth = 2;
+  ctx.setLineDash([6, 4]);
+  ctx.beginPath();
+  ctx.moveTo(startScreen.x, startScreen.y);
+  ctx.lineTo(segmentPreviewScreen.x, segmentPreviewScreen.y);
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawCirclePreview() {
+  if (!ctx) return;
+  if (geometryStore.currentTool !== "circle") return;
+  if (!circlePreviewScreen) return;
+  if (!pendingCircleCenterPoint) return;
+
+  const center = geometryStore.scene.points[pendingCircleCenterPoint.id];
+  if (!center) return;
+
+  const centerScreen = worldToScreen(viewState, { x: center.x, y: center.y });
+  const pxRadius = Math.hypot(circlePreviewScreen.x - centerScreen.x, circlePreviewScreen.y - centerScreen.y);
+  if (!Number.isFinite(pxRadius) || pxRadius <= 0) return;
+
+  ctx.save();
+  ctx.strokeStyle = "rgba(96,165,250,0.9)";
+  ctx.lineWidth = 2;
+  ctx.setLineDash([6, 4]);
+  ctx.beginPath();
+  ctx.moveTo(centerScreen.x, centerScreen.y);
+  ctx.lineTo(circlePreviewScreen.x, circlePreviewScreen.y);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(centerScreen.x, centerScreen.y, pxRadius, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.restore();
+}
+
 function focusElementById(id: string) {
   selectionState.selectedIds.clear();
   selectionState.selectedIds.add(id);
@@ -207,6 +262,14 @@ function clearDragState() {
 
 function clearCompositePreview() {
   compositePreviewScreen = null;
+}
+
+function clearSegmentPreview() {
+  segmentPreviewScreen = null;
+}
+
+function clearCirclePreview() {
+  circlePreviewScreen = null;
 }
 
 function findNearestPointWithin(screenPos: Vec2, tolerancePx: number): string | null {
@@ -250,6 +313,8 @@ watch(
     pendingCircleCenterPoint = null;
     pendingCompositePoints = [];
     clearCompositePreview();
+    clearSegmentPreview();
+    clearCirclePreview();
   }
 );
 
@@ -298,6 +363,8 @@ function handleDeleteSelected() {
   pendingCircleCenterPoint = null;
   pendingCompositePoints = [];
   clearCompositePreview();
+  clearSegmentPreview();
+  clearCirclePreview();
 
   renderAll();
 }
@@ -440,12 +507,22 @@ function handlePointerDownSegment(
     selectionState.selectedIds.clear();
     geometryStore.clearSelection();
     selectionState.hoveredId = undefined;
+    clearSegmentPreview();
     renderAll();
     return;
   }
 
-  const result = geometryStore.addSegmentBetweenPoints(pendingSegmentStartPoint.id, pointId);
+  const ownedPointIds = [] as string[];
+  if (pendingSegmentStartPoint.created) ownedPointIds.push(pendingSegmentStartPoint.id);
+  if (pointMeta.created) ownedPointIds.push(pointId);
+
+  const result = geometryStore.addSegmentBetweenPoints(
+    pendingSegmentStartPoint.id,
+    pointId,
+    ownedPointIds.length > 0 ? { ownedPointIds } : undefined
+  );
   pendingSegmentStartPoint = null;
+  clearSegmentPreview();
 
   if (result.ok && result.segmentId) {
     selectionState.selectedIds.clear();
@@ -488,12 +565,22 @@ function handlePointerDownCircle(
     selectionState.selectedIds.clear();
     geometryStore.clearSelection();
     selectionState.hoveredId = undefined;
+    clearCirclePreview();
     renderAll();
     return;
   }
 
-  const result = geometryStore.addCircleFromPoints(pendingCircleCenterPoint.id, pointId);
+  const ownedPointIds = [] as string[];
+  if (pendingCircleCenterPoint.created) ownedPointIds.push(pendingCircleCenterPoint.id);
+  if (pointMeta.created) ownedPointIds.push(pointId);
+
+  const result = geometryStore.addCircleFromPoints(
+    pendingCircleCenterPoint.id,
+    pointId,
+    ownedPointIds.length > 0 ? { ownedPointIds } : undefined
+  );
   pendingCircleCenterPoint = null;
+  clearCirclePreview();
 
   if (result.ok && result.circleId) {
     selectionState.selectedIds.clear();
@@ -620,10 +707,23 @@ function onPointerMove(evt: PointerEvent) {
   const hit = hitTestScene(geometryStore.scene, viewState, screenPos);
   selectionState.hoveredId = hit ? hit.id : undefined;
 
-  if (geometryStore.currentTool === "composite" && pendingCompositePoints.length > 0) {
+  const tool = geometryStore.currentTool;
+  if (tool === "composite" && pendingCompositePoints.length > 0) {
     compositePreviewScreen = screenPos;
   } else {
     clearCompositePreview();
+  }
+
+  if (tool === "segment" && pendingSegmentStartPoint) {
+    segmentPreviewScreen = screenPos;
+  } else {
+    clearSegmentPreview();
+  }
+
+  if (tool === "circle" && pendingCircleCenterPoint) {
+    circlePreviewScreen = screenPos;
+  } else {
+    clearCirclePreview();
   }
   renderAll();
 }
