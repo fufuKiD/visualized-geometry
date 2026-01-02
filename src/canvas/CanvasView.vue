@@ -46,6 +46,7 @@ import {
 import { screenToWorld, panByPixels, zoomAt, worldToScreen } from "@/canvas/utils/geom";
 import { hitTestScene } from "@/canvas/utils/hitTest";
 import { useViewStore } from "@/stores/view";
+import { computeCompositeProperties } from "@/core/geometry/properties";
 
 const canvasRef = ref<HTMLCanvasElement | null>(null);
 const geometryStore = useGeometryStore();
@@ -95,6 +96,19 @@ let snapPreviewId: string | null = null;
 let pendingDragCandidateId: string | null = null;
 let dragStartScreen: Vec2 | null = null;
 let isDraggingPoint = false;
+
+// 非点图元拖拽状态
+type ShapeDragKind = "segment" | "circle" | "composite";
+type ShapeDragState = {
+  kind: ShapeDragKind;
+  shapeId: string;
+  pointIds: string[];
+  startWorldById: Record<string, Vec2>;
+  dragStartScreen: Vec2;
+  dragStartWorld: Vec2;
+};
+let pendingShapeDrag: ShapeDragState | null = null;
+let activeShapeDrag: ShapeDragState | null = null;
 
 const POINT_REUSE_TOLERANCE_PX = 14;
 const DRAG_THRESHOLD_PX = 6;
@@ -309,6 +323,71 @@ function clearDragState() {
   pendingDragCandidateId = null;
   dragStartScreen = null;
   isDraggingPoint = false;
+  pendingShapeDrag = null;
+  activeShapeDrag = null;
+}
+
+function collectShapePointIds(kind: ShapeDragKind, shapeId: string): string[] {
+  if (kind === "segment") {
+    const seg = geometryStore.scene.segments[shapeId];
+    if (!seg) return [];
+    const owned = seg.ownedPointIds ?? [];
+    return [seg.startPointId, seg.endPointId, ...owned];
+  }
+
+  if (kind === "circle") {
+    const circle = geometryStore.scene.circles[shapeId];
+    if (!circle) return [];
+    const owned = circle.ownedPointIds ?? [];
+    return [circle.centerPointId, ...owned];
+  }
+
+  if (kind === "composite") {
+    const cmp = geometryStore.scene.composites[shapeId];
+    if (!cmp) return [];
+    const owned = cmp.ownedPointIds ?? [];
+    try {
+      const props = computeCompositeProperties(cmp, geometryStore.scene);
+      return Array.from(new Set([...props.vertexPointIds, ...owned]));
+    } catch {
+      return [];
+    }
+  }
+
+  return [];
+}
+
+function setShapeDragCandidate(kind: ShapeDragKind, shapeId: string, screenPos: Vec2) {
+  const pointIds = collectShapePointIds(kind, shapeId);
+  if (pointIds.length === 0) return;
+
+  const uniquePointIds = Array.from(new Set(pointIds)).filter((pid) => geometryStore.scene.points[pid]);
+  if (uniquePointIds.length === 0) return;
+
+  const startWorldById: Record<string, Vec2> = {};
+  uniquePointIds.forEach((pid) => {
+    const pt = geometryStore.scene.points[pid];
+    if (pt) {
+      startWorldById[pid] = { x: pt.x, y: pt.y };
+    }
+  });
+
+  const dragStartWorld = screenToWorld(viewState, screenPos);
+
+  pendingShapeDrag = {
+    kind,
+    shapeId,
+    pointIds: uniquePointIds,
+    startWorldById,
+    dragStartScreen: screenPos,
+    dragStartWorld,
+  };
+  activeShapeDrag = null;
+  pendingDragCandidateId = null;
+  dragStartScreen = null;
+  isDraggingPoint = false;
+  draggingPointId = null;
+  clearSnapPreview();
 }
 
 function clearCompositePreview() {
@@ -508,6 +587,9 @@ function handlePointerDownDefault(evt: PointerEvent, screenPos: Vec2, preHit?: R
     selectionState.selectedIds.add(hit.id);
     geometryStore.setSelectedId(hit.id);
     selectionState.hoveredId = hit.id;
+    if (hit.kind === "segment" || hit.kind === "circle" || hit.kind === "composite") {
+      setShapeDragCandidate(hit.kind, hit.id, screenPos);
+    }
     renderAll();
     return;
   }
@@ -531,6 +613,9 @@ function handlePointerDownComposite(
   if (hit && hit.kind !== "point") {
     clearDragState();
     selectHit(hit);
+    if (hit.kind === "segment" || hit.kind === "circle" || hit.kind === "composite") {
+      setShapeDragCandidate(hit.kind, hit.id, screenPos);
+    }
     return;
   }
 
@@ -598,6 +683,9 @@ function handlePointerDownSegment(
   if (hit && hit.kind !== "point") {
     clearDragState();
     selectHit(hit);
+    if (hit.kind === "segment" || hit.kind === "circle" || hit.kind === "composite") {
+      setShapeDragCandidate(hit.kind, hit.id, screenPos);
+    }
     return;
   }
 
@@ -656,6 +744,9 @@ function handlePointerDownCircle(
   if (hit && hit.kind !== "point") {
     clearDragState();
     selectHit(hit);
+    if (hit.kind === "segment" || hit.kind === "circle" || hit.kind === "composite") {
+      setShapeDragCandidate(hit.kind, hit.id, screenPos);
+    }
     return;
   }
 
@@ -808,6 +899,15 @@ function onPointerMove(evt: PointerEvent) {
     }
   }
 
+  if (pendingShapeDrag && (evt.buttons & 1) !== 0) {
+    const dx = screenPos.x - pendingShapeDrag.dragStartScreen.x;
+    const dy = screenPos.y - pendingShapeDrag.dragStartScreen.y;
+    const dist = Math.hypot(dx, dy);
+    if (!activeShapeDrag && dist >= DRAG_THRESHOLD_PX) {
+      activeShapeDrag = pendingShapeDrag;
+    }
+  }
+
   if (isDraggingPoint && draggingPointId) {
     const snap = findSnapTarget(screenPos);
     const worldPos = snap ? snap.world : screenToWorld(viewState, screenPos);
@@ -819,6 +919,22 @@ function onPointerMove(evt: PointerEvent) {
     } else {
       clearSnapPreview();
     }
+    renderAll();
+    return;
+  }
+
+  if (activeShapeDrag) {
+    const currentWorld = screenToWorld(viewState, screenPos);
+    const dx = currentWorld.x - activeShapeDrag.dragStartWorld.x;
+    const dy = currentWorld.y - activeShapeDrag.dragStartWorld.y;
+
+    for (const pid of activeShapeDrag.pointIds) {
+      const base = activeShapeDrag.startWorldById[pid];
+      if (!base) continue;
+      geometryStore.updatePointPosition(pid, base.x + dx, base.y + dy);
+    }
+
+    clearSnapPreview();
     renderAll();
     return;
   }
@@ -858,8 +974,14 @@ function onPointerUp(evt: PointerEvent) {
     return;
   }
 
-  if (isDraggingPoint && draggingPointId) {
+  const draggedPoint = isDraggingPoint && draggingPointId;
+  const draggedShape = Boolean(activeShapeDrag);
+
+  if (draggedPoint) {
     draggingPointId = null;
+  }
+
+  if (draggedPoint || draggedShape) {
     geometryStore.recomputeDeterministicRelations();
     geometryStore.bumpSceneRevision();
     renderAll();
@@ -872,8 +994,12 @@ function onPointerUp(evt: PointerEvent) {
 
 function onPointerCancel(evt: PointerEvent) {
   if (isPanning) stopPan(evt);
-  if (isDraggingPoint && draggingPointId) {
+  const draggedPoint = isDraggingPoint && draggingPointId;
+  const draggedShape = Boolean(activeShapeDrag);
+  if (draggedPoint) {
     draggingPointId = null;
+  }
+  if (draggedPoint || draggedShape) {
     geometryStore.recomputeDeterministicRelations();
     geometryStore.bumpSceneRevision();
     renderAll();

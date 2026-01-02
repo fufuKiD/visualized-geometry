@@ -652,19 +652,57 @@ function handleGlobalKeydown(evt: KeyboardEvent) {
   }
 }
 
+function deriveCircleLabel(id: string): string | null {
+  const c = geometry.scene.circles[id];
+  if (!c) return null;
+  const center = geometry.scene.points[c.centerPointId];
+  const centerLabel = center?.label;
+  return c.label ?? centerLabel ?? c.id;
+}
+
+function deriveCompositeLabel(id: string): string | null {
+  const cmp = geometry.scene.composites?.[id];
+  if (!cmp) return null;
+
+  const pointLabels = new Set<string>();
+  for (const childId of cmp.children ?? []) {
+    const seg = geometry.scene.segments[childId];
+    if (seg) {
+      const a = geometry.scene.points[seg.startPointId]?.label;
+      const b = geometry.scene.points[seg.endPointId]?.label;
+      if (a) pointLabels.add(a);
+      if (b) pointLabels.add(b);
+      continue;
+    }
+    const p = geometry.scene.points[childId];
+    if (p?.label) pointLabels.add(p.label);
+  }
+
+  if (pointLabels.size > 0) return [...pointLabels].join("");
+  if (cmp.label) return cmp.label;
+  if (cmp.templateKey) return `组合${cmp.templateKey}`;
+  return `组合${id}`;
+}
+
 const selectedLabel = computed(() => {
   const id = selectedId.value;
   if (!id) return "未选中";
+
   const p = geometry.scene.points[id];
   if (p?.label) return p.label;
+
   const s = geometry.scene.segments[id];
-  if (s?.label) return s.label;
-  const c = geometry.scene.circles[id];
-  if (c) return c.label ?? id;
+  if (s) return s.label ?? `${geometry.scene.points[s.startPointId]?.label ?? "P"}${geometry.scene.points[s.endPointId]?.label ?? "P"}`;
+
+  const cLabel = deriveCircleLabel(id);
+  if (cLabel) return cLabel;
+
   const r = geometry.scene.relations?.[id];
   if (r) return r.relationType ?? "关系";
-  const cmp = geometry.scene.composites?.[id];
-  if (cmp) return cmp.label ?? (cmp.templateKey ? `组合(${cmp.templateKey})` : id);
+
+  const cmpLabel = deriveCompositeLabel(id);
+  if (cmpLabel) return cmpLabel;
+
   return id;
 });
 

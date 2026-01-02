@@ -161,7 +161,7 @@
           v-else-if="kind === 'circle'"
           class="rounded border border-slate-700 bg-slate-900/40 p-2 space-y-2"
         >
-          <div class="text-sm font-semibold">圆</div>
+          <div class="text-sm font-semibold">圆 {{ circleHeading }}</div>
           <div class="text-sm text-slate-300">
             圆心：{{ cCenter?.label ?? circle?.centerPointId }}
           </div>
@@ -717,6 +717,12 @@ const segAngleDeg = computed(() => {
 const cCenter = computed(() =>
   circle.value ? geometry.scene.points[circle.value.centerPointId] : undefined
 );
+const circleHeading = computed(() => {
+  const c = circle.value;
+  if (!c) return "";
+  const centerLabel = geometry.scene.points[c.centerPointId]?.label;
+  return c.label ?? centerLabel ?? c.id;
+});
 const circumference = computed(() =>
   circle.value ? 2 * Math.PI * circle.value.radius : NaN
 );
@@ -1059,6 +1065,14 @@ function relName(rt: string | undefined) {
   }
 }
 
+function circleLabelText(id: string): string | null {
+  const c = geometry.scene.circles[id];
+  if (!c) return null;
+  const center = geometry.scene.points[c.centerPointId];
+  const centerLabel = center?.label ?? c.centerPointId;
+  return c.label ?? centerLabel;
+}
+
 function primitiveLabel(id: string): string {
   const p = geometry.scene.points[id];
   if (p) return p.label ?? id;
@@ -1066,12 +1080,8 @@ function primitiveLabel(id: string): string {
   const s = geometry.scene.segments[id];
   if (s) return s.label ?? id;
 
-  const c = geometry.scene.circles[id];
-  if (c) {
-    const center = geometry.scene.points[c.centerPointId];
-    const centerLabel = center?.label ?? c.centerPointId;
-    return c.label ?? `Circle(${centerLabel})`;
-  }
+  const cLabel = circleLabelText(id);
+  if (cLabel) return cLabel;
 
   const r = geometry.scene.relations?.[id];
   if (r) return `${relSymbol(r.relationType)} ${relName(r.relationType)}`;
