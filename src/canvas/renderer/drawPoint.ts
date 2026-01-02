@@ -42,7 +42,10 @@ export function drawPoint(
   }
 
   if (showLabel) {
-    ctx.font = "14px ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto";
+    const scale = view.zoom / 80;
+    // 连续缩放字号，目的：高倍率也清晰，低倍率仍可读
+    const fontPx = Math.max(14, Math.min(32, 16 * scale));
+    ctx.font = `${fontPx}px ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto`;
     ctx.fillStyle = "#111827";
     ctx.textBaseline = "middle";
     ctx.textAlign = "left";

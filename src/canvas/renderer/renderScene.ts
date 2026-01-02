@@ -5,12 +5,18 @@ import { drawPoint } from "./drawPoint";
 import { drawSegment } from "./drawSegment";
 import { drawCircle } from "./drawCircle";
 import { drawComposite } from "./drawComposite";
+import { drawGrid } from "./drawGrid";
+
+type RenderOptions = {
+  showGrid?: boolean;
+};
 
 export function renderScene(
   ctx: CanvasRenderingContext2D,
   scene: GeometryScene,
   view: ViewState,
-  selection: SelectionState
+  selection: SelectionState,
+  opts: RenderOptions = {}
 ) {
   ctx.clearRect(0, 0, view.viewport.width, view.viewport.height);
 
@@ -18,6 +24,10 @@ export function renderScene(
   ctx.fillStyle = "#ffffff";
   ctx.fillRect(0, 0, view.viewport.width, view.viewport.height);
   ctx.restore();
+
+  if (opts.showGrid) {
+    drawGrid(ctx, view);
+  }
 
   for (const cmp of Object.values(scene.composites)) {
     drawComposite(ctx, cmp, scene, view, selection);

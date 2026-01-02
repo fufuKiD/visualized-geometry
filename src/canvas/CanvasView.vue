@@ -1,20 +1,40 @@
 <template>
-  <canvas
-    ref="canvasRef"
-    style="width: 100%; height: 100%; touch-action: none;"
-    @pointerdown="onPointerDown"
-    @pointermove="onPointerMove"
-    @pointerup="onPointerUp"
-    @pointerleave="onPointerUp"
-    @pointercancel="onPointerCancel"
-    @lostpointercapture="onPointerCancel"
-    @wheel.prevent="onWheel"
-    @contextmenu.prevent
-  ></canvas>
+  <div class="relative w-full h-full">
+    <canvas
+      ref="canvasRef"
+      class="w-full h-full"
+      style="touch-action: none;"
+      @pointerdown="onPointerDown"
+      @pointermove="onPointerMove"
+      @pointerup="onPointerUp"
+      @pointerleave="onPointerUp"
+      @pointercancel="onPointerCancel"
+      @lostpointercapture="onPointerCancel"
+      @wheel.prevent="onWheel"
+      @contextmenu.prevent
+    ></canvas>
+
+    <div class="pointer-events-none fixed bottom-3 right-3 flex items-end gap-2 z-20">
+      <div class="pointer-events-auto inline-flex overflow-hidden rounded-md border border-slate-700 bg-slate-900/90 shadow-lg">
+        <button
+          type="button"
+          class="px-3 py-2 text-[11px] text-slate-200 hover:bg-slate-800"
+          :class="viewStore.viewMode === 'plain' ? 'bg-slate-800/80 text-slate-50' : ''"
+          @click="setViewMode('plain')"
+        >空白</button>
+        <button
+          type="button"
+          class="px-3 py-2 text-[11px] text-slate-200 hover:bg-slate-800"
+          :class="viewStore.viewMode === 'grid' ? 'bg-slate-800/80 text-slate-50' : ''"
+          @click="setViewMode('grid')"
+        >坐标系</button>
+      </div>
+    </div>
+  </div>
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted, onBeforeUnmount, watch } from "vue";
+import { ref, onMounted, onBeforeUnmount, watch, computed } from "vue";
 import { useGeometryStore } from "@/stores/geometry";
 import { renderScene } from "./renderer/renderScene";
 import {
@@ -30,6 +50,7 @@ import { useViewStore } from "@/stores/view";
 const canvasRef = ref<HTMLCanvasElement | null>(null);
 const geometryStore = useGeometryStore();
 const viewStore = useViewStore();
+const isGridView = computed(() => viewStore.viewMode === "grid");
 
 let ctx: CanvasRenderingContext2D | null = null;
 let ro: ResizeObserver | null = null;
@@ -158,10 +179,16 @@ function applyResizeAnchorIfNeeded(canvas: HTMLCanvasElement) {
 
 function renderAll() {
   if (!ctx) return;
-  renderScene(ctx, geometryStore.scene, viewState, selectionState);
+  renderScene(ctx, geometryStore.scene, viewState, selectionState, { showGrid: isGridView.value });
   drawCompositePreview();
   drawSegmentPreview();
   drawCirclePreview();
+}
+
+function setViewMode(mode: "plain" | "grid") {
+  if (viewStore.viewMode === mode) return;
+  viewStore.setViewMode(mode);
+  renderAll();
 }
 
 function drawCompositePreview() {
