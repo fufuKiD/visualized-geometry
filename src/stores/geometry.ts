@@ -635,7 +635,7 @@ export const useGeometryStore = defineStore("geometry", {
     addSegmentBetweenPoints(
       startPointId: string,
       endPointId: string,
-      options?: { ownedPointIds?: string[] }
+      options?: { ownedPointIds?: string[]; style?: Segment['style']; drawMode?: Segment['drawMode']; spanFactor?: number; source?: string }
     ): AddLineResult {
       if (startPointId === endPointId) {
         return { ok: false, message: "起点和终点不能是同一个点" };
@@ -658,6 +658,10 @@ export const useGeometryStore = defineStore("geometry", {
         startPointId,
         endPointId,
         ownedPointIds: ownedPointIds.length > 0 ? [...new Set(ownedPointIds)] : undefined,
+        style: options?.style,
+        drawMode: options?.drawMode,
+        spanFactor: options?.spanFactor,
+        source: options?.source,
       };
 
       this.scene.segments[id] = segment;

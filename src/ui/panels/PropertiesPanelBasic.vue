@@ -87,13 +87,25 @@
           <div class="text-sm font-mono">x: {{ fmt(point?.x) }}</div>
           <div class="text-sm font-mono">y: {{ fmt(point?.y) }}</div>
 
+          <div v-if="canCreateAngleBisector" class="pt-2 mt-2 border-t border-slate-800/70 space-y-2">
+            <div class="flex items-center justify-between text-xs text-slate-400">
+              <span>辅助线</span>
+              <span class="text-[10px] text-slate-500">取相邻两线段</span>
+            </div>
+            <button
+              type="button"
+              class="w-full px-2 py-1 rounded border border-slate-600 hover:border-sky-500/70 hover:bg-slate-800/60 text-[12px]"
+              @click="createAngleBisector"
+            >角平分线</button>
+          </div>
+
           <!-- Step3：编辑点表达式 -->
           <div class="pt-2 mt-2 border-t border-slate-800/70 space-y-2">
             <div class="text-xs text-slate-400">编辑（表达式）</div>
 
             <div class="grid grid-cols-2 gap-2">
               <label class="block">
-                <div class="text-[11px] text-slate-400 mb-1">xExpr</div>
+                <div class="text-[11px] text-slate-400 mb-1">x</div>
                 <input
                   v-model="editX"
                   class="w-full rounded border border-slate-700 bg-slate-950/40 px-2 py-1 text-sm font-mono text-slate-100 outline-none focus:border-sky-500/70"
@@ -105,7 +117,7 @@
               </label>
 
               <label class="block">
-                <div class="text-[11px] text-slate-400 mb-1">yExpr</div>
+                <div class="text-[11px] text-slate-400 mb-1">y</div>
                 <input
                   v-model="editY"
                   class="w-full rounded border border-slate-700 bg-slate-950/40 px-2 py-1 text-sm font-mono text-slate-100 outline-none focus:border-sky-500/70"
@@ -154,6 +166,75 @@
           <div class="text-sm font-mono">{{ fmt(segLen) }}</div>
           <div class="text-xs text-slate-400">角度（deg）</div>
           <div class="text-sm font-mono">{{ fmt(segAngleDeg) }}</div>
+
+          <div class="pt-2 mt-2 border-t border-slate-800/70 space-y-3">
+            <div class="flex items-center justify-between text-xs text-slate-400">
+              <span>辅助线</span>
+              <span class="text-[10px] text-slate-500">生成线段并选中</span>
+            </div>
+
+            <div class="space-y-2">
+              <div class="grid grid-cols-3 gap-2 text-[11px]">
+                <label class="flex flex-col gap-1">
+                  <span class="text-[10px] text-slate-500">线型</span>
+                  <select v-model="auxOptions.style" class="w-full rounded border border-slate-700 bg-slate-900/70 px-2 py-1">
+                    <option value="solid">实线</option>
+                    <option value="dashed">虚线</option>
+                  </select>
+                </label>
+                <label class="flex flex-col gap-1">
+                  <span class="text-[10px] text-slate-500">形态</span>
+                  <select v-model="auxOptions.mode" class="w-full rounded border border-slate-700 bg-slate-900/70 px-2 py-1">
+                    <option value="segment">线段</option>
+                    <option value="ray">射线</option>
+                    <option value="line">直线</option>
+                  </select>
+                </label>
+                <label class="flex flex-col gap-1">
+                  <span class="text-[10px] text-slate-500">长度倍数</span>
+                  <input v-model.number="auxOptions.spanFactor" type="number" min="0.1" step="0.25" class="w-full rounded border border-slate-700 bg-slate-900/70 px-2 py-1" />
+                </label>
+              </div>
+
+              <div class="text-[10px] text-slate-500">常用</div>
+              <div class="grid grid-cols-2 gap-2 text-[12px]">
+                <button
+                  type="button"
+                  class="w-full px-2 py-1 rounded border border-slate-600 hover:border-sky-500/70 hover:bg-slate-800/60"
+                  @click="createMidpoint"
+                >生成中点</button>
+                <button
+                  type="button"
+                  class="w-full px-2 py-1 rounded border border-slate-600 hover:border-sky-500/70 hover:bg-slate-800/60"
+                  @click="createPerpendicularBisector"
+                >中垂线</button>
+                <button
+                  type="button"
+                  class="w-full px-2 py-1 rounded border border-slate-600 hover:border-sky-500/70 hover:bg-slate-800/60"
+                  @click="createExtendedLine('forward')"
+                >向{{ pB?.label ?? '终点' }}侧延长</button>
+                <button
+                  type="button"
+                  class="w-full px-2 py-1 rounded border border-slate-600 hover:border-sky-500/70 hover:bg-slate-800/60"
+                  @click="createExtendedLine('backward')"
+                >向{{ pA?.label ?? '起点' }}侧延长</button>
+              </div>
+            </div>
+
+            <div class="space-y-1 pt-1 border-t border-slate-800/60">
+              <div class="text-[10px] text-slate-500">过点垂线</div>
+              <div v-if="pointsOnSegment.length" class="flex flex-wrap gap-2">
+                <button
+                  v-for="pt in pointsOnSegment"
+                  :key="pt.id"
+                  type="button"
+                  class="px-2 py-1 text-[12px] rounded border border-slate-600 hover:border-sky-500/70 hover:bg-slate-800/60"
+                  @click="createPerpendicularAt(pt.id)"
+                >{{ pt.label }}</button>
+              </div>
+              <div v-else class="text-[11px] text-slate-500">暂无在线段上的点，可先生成中点再作垂线。</div>
+            </div>
+          </div>
         </div>
 
         <!-- 圆 -->
@@ -366,6 +447,8 @@
           </button>
         </div>
       </div>
+
+      <div v-if="auxError" class="text-xs text-amber-300">{{ auxError }}</div>
     </div>
 
     <div v-else-if="activeTab === 'storage'" class="space-y-3">
@@ -532,12 +615,16 @@
 </template>
 
 <script setup lang="ts">
-import { computed, watch, ref, onMounted, reactive } from "vue";
+import { computed, watch, ref, onMounted, reactive, inject } from "vue";
 import { useGeometryStore, templateLabel } from "@/stores/geometry";
 import { computeCompositeProperties } from "@/core/geometry/properties";
+import type { Segment, SegmentStyle, SegmentDrawMode } from "@/core/geometry/types";
 import type { SaveIndexEntryV1 } from "@/storage/types";
+import { CLEAR_SCENE_KEY, type ClearSceneHandler } from "@/ui/composables/useClearScene";
+import { loadUserPrefs, saveUserPrefs } from "@/storage/userPrefs";
 
 const geometry = useGeometryStore();
+const clearSceneHandler = inject<ClearSceneHandler | null>(CLEAR_SCENE_KEY, null);
 const activeTab = ref<'attr' | 'relations' | 'storage' | 'code'>('attr');
 const codeTabs = [
   { key: 'json', label: 'JSON', desc: '结构化场景快照，便于导入/对照/分享。' },
@@ -726,6 +813,36 @@ const pB = computed(() =>
   segment.value ? geometry.scene.points[segment.value.endPointId] : undefined
 );
 
+const pointsOnSegment = computed(() => {
+  if (!segment.value || !pA.value || !pB.value) return [] as { id: string; label: string; t: number }[];
+
+  const dx = pB.value.x - pA.value.x;
+  const dy = pB.value.y - pA.value.y;
+  const len2 = dx * dx + dy * dy;
+  if (len2 < 1e-9) return [];
+
+  const eps = 1e-6;
+  const len = Math.sqrt(len2);
+
+  const pts = Object.values(geometry.scene.points ?? {});
+  const res: { id: string; label: string; t: number }[] = [];
+
+  for (const pt of pts) {
+    const vx = pt.x - pA.value.x;
+    const vy = pt.y - pA.value.y;
+    const cross = Math.abs(vx * dy - vy * dx);
+    if (cross > eps * len) continue;
+
+    const dot = vx * dx + vy * dy;
+    if (dot < -eps || dot > len2 + eps) continue;
+
+    const label = pt.label ?? pt.id;
+    res.push({ id: pt.id, label, t: dot / len2 });
+  }
+
+  return res.sort((a, b) => a.t - b.t);
+});
+
 const segLen = computed(() => {
   if (!pA.value || !pB.value) return NaN;
   return Math.hypot(pB.value.x - pA.value.x, pB.value.y - pA.value.y);
@@ -737,6 +854,16 @@ const segAngleDeg = computed(() => {
   return (rad * 180) / Math.PI;
 });
 
+const incidentSegments = computed<Segment[]>(() => {
+  const pid = point.value?.id;
+  if (!pid) return [] as Segment[];
+  return Object.values(geometry.scene.segments).filter(
+    (s) => s.startPointId === pid || s.endPointId === pid
+  ) as Segment[];
+});
+
+const canCreateAngleBisector = computed(() => incidentSegments.value.length >= 2);
+
 const cCenter = computed(() =>
   circle.value ? geometry.scene.points[circle.value.centerPointId] : undefined
 );
@@ -746,6 +873,25 @@ const circleHeading = computed(() => {
   const centerLabel = geometry.scene.points[c.centerPointId]?.label;
   return c.label ?? centerLabel ?? c.id;
 });
+const userPrefs = loadUserPrefs();
+
+const auxOptions = reactive({
+  style: (userPrefs.auxOptions?.style ?? "solid") as SegmentStyle,
+  mode: (userPrefs.auxOptions?.mode ?? "segment") as SegmentDrawMode,
+  spanFactor: userPrefs.auxOptions?.spanFactor ?? 1,
+});
+
+watch(
+  () => ({
+    style: auxOptions.style,
+    mode: auxOptions.mode,
+    spanFactor: auxOptions.spanFactor,
+  }),
+  (val) => {
+    saveUserPrefs({ auxOptions: { ...val } });
+  },
+  { deep: true }
+);
 const circumference = computed(() =>
   circle.value ? 2 * Math.PI * circle.value.radius : NaN
 );
@@ -895,8 +1041,16 @@ function onDeleteSave(id: string) {
   refreshSaves();
 }
 
-function onNewScene() {
-  geometry.clearAll();
+async function onNewScene() {
+  saveMsg.value = null;
+
+  if (clearSceneHandler) {
+    const ok = await clearSceneHandler();
+    if (!ok) return;
+  } else {
+    geometry.clearAll();
+  }
+
   saveMsgOk.value = true;
   saveMsg.value = "已新建空白场景";
 }
@@ -996,6 +1150,252 @@ function fmt(v: number | undefined) {
   if (v === undefined) return "-";
   if (!Number.isFinite(v)) return "-";
   return v.toFixed(3);
+}
+
+type XY = { x: number; y: number };
+const auxError = ref<string | null>(null);
+
+function auxSpanFactor() {
+  const f = Number(auxOptions.spanFactor);
+  if (!Number.isFinite(f) || f <= 0) return 1;
+  return f;
+}
+
+watch(
+  () => selectedId.value,
+  () => {
+    auxError.value = null;
+  }
+);
+
+function createAuxSegment(a: XY, b: XY, opts?: { startId?: string; endId?: string; errorHint?: string; }) {
+  auxError.value = null;
+
+  let aId = opts?.startId ?? null;
+  let bId = opts?.endId ?? null;
+  const owned: string[] = [];
+
+  if (!aId) {
+    const resA = geometry.addPointAtWorldPosition(a.x, a.y);
+    if (!resA.ok || !resA.pointId) {
+      auxError.value = opts?.errorHint ?? "辅助线起点创建失败";
+      return;
+    }
+    aId = resA.pointId;
+    owned.push(aId);
+  }
+
+  if (!bId) {
+    const resB = geometry.addPointAtWorldPosition(b.x, b.y);
+    if (!resB.ok || !resB.pointId) {
+      auxError.value = opts?.errorHint ?? "辅助线终点创建失败";
+      return;
+    }
+    bId = resB.pointId;
+    owned.push(bId);
+  }
+
+  const segRes = geometry.addSegmentBetweenPoints(aId, bId, {
+    ownedPointIds: owned,
+    style: auxOptions.style,
+    drawMode: auxOptions.mode,
+    spanFactor: auxSpanFactor(),
+    source: "aux",
+  });
+  if (!segRes.ok || !segRes.segmentId) {
+    auxError.value = opts?.errorHint ?? "辅助线生成失败";
+    return;
+  }
+
+  geometry.setSelectedId(segRes.segmentId);
+}
+
+function createPerpendicularBisector() {
+  auxError.value = null;
+  if (!pA.value || !pB.value) {
+    auxError.value = "请先选中线段";
+    return;
+  }
+
+  const factor = auxSpanFactor();
+
+  const dx = pB.value.x - pA.value.x;
+  const dy = pB.value.y - pA.value.y;
+  const len = Math.hypot(dx, dy);
+  if (len < 1e-6) {
+    auxError.value = "线段长度过小，无法生成中垂线";
+    return;
+  }
+
+  const mid: XY = { x: (pA.value.x + pB.value.x) / 2, y: (pA.value.y + pB.value.y) / 2 };
+  const nx = -dy / len;
+  const ny = dx / len;
+  const span = Math.max(len * factor, 4 * factor);
+  const half = span / 2;
+
+  const a: XY = { x: mid.x - nx * half, y: mid.y - ny * half };
+  const b: XY = { x: mid.x + nx * half, y: mid.y + ny * half };
+
+  createAuxSegment(a, b, { errorHint: "中垂线生成失败" });
+}
+
+function createExtendedLine(dir: "forward" | "backward") {
+  auxError.value = null;
+  if (!pA.value || !pB.value) {
+    auxError.value = "请先选中线段";
+    return;
+  }
+
+  const factor = auxSpanFactor();
+
+  const dx = pB.value.x - pA.value.x;
+  const dy = pB.value.y - pA.value.y;
+  const len = Math.hypot(dx, dy);
+  if (len < 1e-6) {
+    auxError.value = "线段长度过小，无法延长";
+    return;
+  }
+
+  const ux = dx / len;
+  const uy = dy / len;
+  const extra = Math.max(len * 0.5 * factor, 2 * factor);
+
+  if (dir === "forward") {
+    const end: XY = { x: pB.value.x + ux * extra, y: pB.value.y + uy * extra };
+    createAuxSegment({ x: pA.value.x, y: pA.value.y }, end, {
+      startId: pA.value.id,
+      errorHint: "延长线生成失败",
+    });
+  } else {
+    const start: XY = { x: pA.value.x - ux * extra, y: pA.value.y - uy * extra };
+    createAuxSegment(start, { x: pB.value.x, y: pB.value.y }, {
+      endId: pB.value.id,
+      errorHint: "延长线生成失败",
+    });
+  }
+}
+
+function createMidpoint() {
+  auxError.value = null;
+  const seg = segment.value;
+  if (!seg || !pA.value || !pB.value) {
+    auxError.value = "请先选中线段";
+    return;
+  }
+
+  const mid: XY = {
+    x: (pA.value.x + pB.value.x) / 2,
+    y: (pA.value.y + pB.value.y) / 2,
+  };
+
+  const res = geometry.addPointAtWorldPosition(mid.x, mid.y);
+  if (!res.ok || !res.pointId) {
+    auxError.value = res.message ?? "中点生成失败";
+    return;
+  }
+
+  const owned = new Set<string>(seg.ownedPointIds ?? []);
+  owned.add(res.pointId);
+  geometry.scene.segments[seg.id] = { ...seg, ownedPointIds: [...owned] };
+  geometry.setSelectedId(res.pointId);
+}
+
+function assertPointOnSegment(pid: string): { ok: true; pt: XY; len: number; nx: number; ny: number } | { ok: false; message: string } {
+  if (!pA.value || !pB.value) return { ok: false, message: "请先选中线段" };
+  const pt = geometry.scene.points[pid];
+  if (!pt) return { ok: false, message: "未找到该点" };
+
+  const dx = pB.value.x - pA.value.x;
+  const dy = pB.value.y - pA.value.y;
+  const len = Math.hypot(dx, dy);
+  if (len < 1e-6) return { ok: false, message: "线段长度过小" };
+
+  const vx = pt.x - pA.value.x;
+  const vy = pt.y - pA.value.y;
+  const cross = Math.abs(vx * dy - vy * dx);
+  if (cross > 1e-6 * len) return { ok: false, message: "该点不在线段上" };
+
+  const dot = vx * dx + vy * dy;
+  if (dot < -1e-6 || dot > len * len + 1e-6) return { ok: false, message: "该点不在线段范围内" };
+
+  const nx = -dy / len;
+  const ny = dx / len;
+  return { ok: true, pt: { x: pt.x, y: pt.y }, len, nx, ny };
+}
+
+function createPerpendicularAt(pointId: string) {
+  auxError.value = null;
+  const chk = assertPointOnSegment(pointId);
+  if (!chk.ok) {
+    auxError.value = chk.message;
+    return;
+  }
+
+  const factor = auxSpanFactor();
+  const span = Math.max(chk.len * 0.6 * factor, 3 * factor);
+  const half = span / 2;
+  const a: XY = { x: chk.pt.x - chk.nx * half, y: chk.pt.y - chk.ny * half };
+  const b: XY = { x: chk.pt.x + chk.nx * half, y: chk.pt.y + chk.ny * half };
+
+  createAuxSegment(a, b, { errorHint: "垂线生成失败" });
+}
+
+function createAngleBisector() {
+  auxError.value = null;
+  const v = point.value;
+  if (!v) {
+    auxError.value = "请先选中角的顶点";
+    return;
+  }
+
+  const segs = incidentSegments.value;
+  if (segs.length < 2) {
+    auxError.value = "该点需要至少两条线段相连";
+    return;
+  }
+
+  const [s1, s2] = segs;
+  const otherId1 = s1.startPointId === v.id ? s1.endPointId : s1.startPointId;
+  const otherId2 = s2.startPointId === v.id ? s2.endPointId : s2.startPointId;
+  const p1 = geometry.scene.points[otherId1];
+  const p2 = geometry.scene.points[otherId2];
+  if (!p1 || !p2) {
+    auxError.value = "关联线段缺少端点";
+    return;
+  }
+
+  const v1x = p1.x - v.x;
+  const v1y = p1.y - v.y;
+  const v2x = p2.x - v.x;
+  const v2y = p2.y - v.y;
+  const l1 = Math.hypot(v1x, v1y);
+  const l2 = Math.hypot(v2x, v2y);
+  if (l1 < 1e-6 || l2 < 1e-6) {
+    auxError.value = "相邻线段过短";
+    return;
+  }
+
+  const u1x = v1x / l1;
+  const u1y = v1y / l1;
+  const u2x = v2x / l2;
+  const u2y = v2y / l2;
+
+  const sx = u1x + u2x;
+  const sy = u1y + u2y;
+  const sl = Math.hypot(sx, sy);
+  if (sl < 1e-6) {
+    auxError.value = "角度过于平直，无法生成角平分线";
+    return;
+  }
+
+  const dirx = sx / sl;
+  const diry = sy / sl;
+  const base = (l1 + l2) / 2;
+  const factor = auxSpanFactor();
+  const span = Math.max(base * 0.6 * factor, 3 * factor);
+  const end: XY = { x: v.x + dirx * span, y: v.y + diry * span };
+
+  createAuxSegment({ x: v.x, y: v.y }, end, { startId: v.id, errorHint: "角平分线生成失败" });
 }
 
 /** ✅ 旧版功能：点击跳转选中 */

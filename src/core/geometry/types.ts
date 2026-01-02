@@ -37,6 +37,9 @@ export interface PointPrimitive extends BasePrimitive {
 /**
  * 线段：通过两个点的 ID 进行连接
  */
+export type SegmentDrawMode = 'segment' | 'ray' | 'line';
+export type SegmentStyle = 'solid' | 'dashed';
+
 export interface SegmentPrimitive extends BasePrimitive {
   type: 'segment';
   startPointId: GeometryId;
@@ -44,6 +47,14 @@ export interface SegmentPrimitive extends BasePrimitive {
   /** 交互创建时一并生成的点（用于级联删除） */
   /** 可选：交互创建时一并生成的点（仅在未被他处复用时随线段级联删除） */
   ownedPointIds?: GeometryId[];
+  /** 可选：样式（实线/虚线等） */
+  style?: SegmentStyle;
+  /** 可选：绘制形态（线段/射线/直线） */
+  drawMode?: SegmentDrawMode;
+  /** 可选：辅助线长度因子或元数据 */
+  spanFactor?: number;
+  /** 来源标记（如 aux/helper/template） */
+  source?: string;
 }
 
 /**
