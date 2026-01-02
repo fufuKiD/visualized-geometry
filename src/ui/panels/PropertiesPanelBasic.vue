@@ -1187,13 +1187,10 @@ function relationEntitiesText(rel: { entityIds: string[] }) {
 .prop-panel button {
   outline: 2px solid transparent;
   outline-offset: 2px;
-  transition: outline-color 0.15s ease, transform 0.1s ease;
+  transition: outline-color 0.15s ease;
 }
 .prop-panel button:focus-visible {
   outline-color: var(--accent);
-}
-.prop-panel button:active {
-  transform: translateY(1px);
 }
 
 /* creation-panel style for all property buttons except the tab pills */
@@ -1201,7 +1198,7 @@ function relationEntitiesText(rel: { entityIds: string[] }) {
   border: 1px solid var(--border);
   background-color: var(--btn-bg);
   color: var(--text-primary);
-  transition: outline-color 0.15s ease, transform 0.1s ease, border-color 0.15s ease, background-color 0.15s ease;
+  transition: outline-color 0.15s ease, border-color 0.15s ease, background-color 0.15s ease;
 }
 .prop-panel button:not(.mode-pill):hover {
   border-color: var(--accent);

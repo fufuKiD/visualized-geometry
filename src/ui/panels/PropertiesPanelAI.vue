@@ -289,13 +289,12 @@ function appendSampleScene() {
   border-color: var(--accent);
   background-color: var(--accent);
   color: #ffffff;
-  transition: background-color 0.15s ease, border-color 0.15s ease, transform 0.1s ease;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
 }
 .btn:hover {
   border-color: var(--accent-strong);
   background-color: var(--accent-strong);
 }
-.btn:active { transform: translateY(1px); }
 .btn:disabled {
   opacity: 0.5;
   cursor: not-allowed;
@@ -305,13 +304,12 @@ function appendSampleScene() {
   border-color: var(--border);
   background-color: var(--btn-bg);
   color: var(--text-primary);
-  transition: border-color 0.15s ease, background-color 0.15s ease, transform 0.1s ease;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
 }
 .btn-secondary:hover {
   border-color: var(--accent);
   background-color: var(--btn-hover);
 }
-.btn-secondary:active { transform: translateY(1px); }
 .btn-secondary:disabled {
   opacity: 0.5;
   cursor: not-allowed;

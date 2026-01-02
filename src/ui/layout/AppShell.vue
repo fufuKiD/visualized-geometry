@@ -2,9 +2,9 @@
   <div class="min-h-screen flex flex-col bg-app text-primary">
     <!-- 顶部栏：标题 + 模式切换 -->
     <header
-      class="h-12 flex items-center justify-between px-4 border-b border-surface bg-app backdrop-blur"
+      class="flex flex-wrap sm:flex-nowrap items-center justify-between gap-3 sm:gap-4 px-3 sm:px-4 py-2 sm:py-0 border-b border-surface bg-app backdrop-blur"
     >
-      <div class="flex items-center gap-2">
+      <div class="flex items-center gap-2 flex-wrap">
         <!-- 模式切换（basic / ai），内部已连到 ui store -->
         <ModeSwitch />
 
@@ -23,10 +23,21 @@
         <button
           type="button"
           class="hidden sm:inline-flex btn-ghost"
-          @click="leftOpen = !leftOpen"
+          @click="toggleLeft()"
         >
           <span class="mr-1">创建</span>
           <span class="text-secondary">{{ leftOpen ? "收起" : "展开" }}</span>
+        </button>
+
+        <!-- 小屏：创建面板开关 -->
+        <button
+          type="button"
+          class="sm:hidden inline-flex btn-ghost"
+          @click="toggleLeft()"
+        >
+          <span class="mr-1">创建</span>
+          <span v-if="leftOpen" class="text-secondary">收起</span>
+          <span v-else class="text-secondary">展开</span>
         </button>
 
         <!-- 桌面：右面板开关，文案随模式变化 -->
@@ -51,9 +62,9 @@
         </button>
       </div>
 
-      <div class="flex items-center gap-3">
+      <div class="flex items-center gap-3 flex-wrap justify-end w-full sm:w-auto">
         <!-- 状态信息：纯文本，不再是按钮视觉 -->
-        <div class="hidden sm:flex items-center gap-2 text-[11px] text-secondary">
+        <div class="hidden md:flex items-center gap-2 text-[11px] text-secondary">
           <span class="text-secondary">当前工具</span>
           <span class="font-semibold text-primary">{{ currentToolLabel }}</span>
           <span class="text-secondary">/</span>
@@ -62,7 +73,7 @@
         </div>
 
         <!-- 清理类操作：新建空白 + 删除并排 -->
-        <div class="flex items-center gap-2">
+        <div class="flex items-center gap-2 flex-wrap justify-end">
           <button
             type="button"
             class="btn-ghost"
@@ -80,14 +91,14 @@
     </header>
 
     <!-- 主体：Canvas 全宽，左右侧栏为覆盖式，不挤压画布 -->
-    <main class="relative flex-1 min-h-0 bg-app">
-      <CanvasView class="w-full h-full" />
+    <main class="relative flex-1 min-h-0 bg-app overflow-hidden">
+      <CanvasView class="absolute inset-0 w-full h-full" />
 
       <!-- 左侧浮层（桌面） -->
       <transition name="slide-left">
         <aside
           v-if="leftOpen"
-          class="hidden sm:flex flex-col absolute inset-y-0 left-0 w-80 max-w-sm border-r border-slate-800 bg-slate-900/95 shadow-xl z-40"
+          class="flex flex-col fixed bottom-0 left-0 right-0 sm:absolute sm:top-0 sm:bottom-0 sm:left-0 sm:right-auto w-full sm:w-80 sm:max-w-sm max-h-[76vh] sm:max-h-none border-t sm:border-t-0 sm:border-r border-slate-800 bg-slate-900/95 shadow-xl z-40 rounded-t-lg sm:rounded-none"
         >
           <div class="px-3 py-2 flex items-center justify-between border-b border-slate-800 text-[11px] font-semibold text-slate-300">
             <span>创建</span>
@@ -297,46 +308,10 @@
         </aside>
       </transition>
 
-      <!-- 小屏：底部工具栏 -->
-      <div class="sm:hidden fixed inset-x-0 bottom-0 border-t border-slate-800 bg-slate-900/95 z-30">
-        <GeometryToolSelector orientation="horizontal" />
-
-        <div class="px-3 py-2 grid grid-cols-2 gap-2 text-[11px]">
-          <button type="button" :class="['w-full', primaryButton]" @click="onClearScene">新建空白</button>
-          <button v-for="tpl in templateOptions" :key="tpl.key" type="button" :class="['w-full', primaryButton]" @click="createTemplate(tpl.key)">{{ tpl.label }}</button>
-        </div>
-
-        <p class="px-3 text-[10px] text-amber-200/90">提示：新建空白会清空当前场景且不可撤销。</p>
-
-        <div class="px-3 pb-3 space-y-2">
-          <div class="text-[11px] font-semibold text-slate-200">参数/表达式模板</div>
-          <select v-model="paramTemplateKey" class="w-full rounded-md bg-slate-800/80 border border-slate-700 px-2 py-1 text-[11px] text-slate-100 focus:outline-none focus:ring-1 focus:ring-indigo-500">
-            <option v-for="tpl in templateOptions" :key="tpl.key" :value="tpl.key">{{ tpl.label }}</option>
-          </select>
-          <div class="grid grid-cols-2 gap-2">
-            <label v-for="field in activeParamFields" :key="field.key" class="flex flex-col gap-1 text-[11px] text-slate-200">
-              <span>{{ field.label }}</span>
-              <input v-model="paramInputs[field.key]" type="text" class="w-full rounded-md bg-slate-800/80 border border-slate-700 px-2 py-1 text-[11px] text-slate-100 placeholder-slate-500 focus:outline-none focus:ring-1 focus:ring-indigo-500" :placeholder="`${field.placeholder} 或表达式`" />
-            </label>
-          </div>
-          <button type="button" :class="['w-full', primaryButton]" @click="createTemplateWithParams">按参数生成</button>
-          <div v-if="paramError" class="text-[10px] text-rose-300">{{ paramError }}</div>
-          <p class="text-[10px] leading-relaxed text-slate-500">支持表达式；角度可为 0；其余需为正数。</p>
-        </div>
-
-        <div class="px-3 pb-3 space-y-2">
-          <div class="text-[11px] font-semibold text-slate-200">自定义多边形</div>
-          <input v-model="customPointsInput" type="text" class="w-full rounded-md bg-slate-800/80 border border-slate-700 px-2 py-1 text-[11px] text-slate-100 placeholder-slate-500 focus:outline-none focus:ring-1 focus:ring-indigo-500" placeholder="-2,0; 2,0; 0,2.5" @keyup.enter="createCustomComposite" />
-          <button type="button" :class="['w-full', primaryButton]" @click="createCustomComposite">生成组合图形</button>
-          <div v-if="customError" class="text-[10px] text-rose-300">{{ customError }}</div>
-          <p class="text-[10px] leading-relaxed text-slate-500">示例：-2,0; 2,0; 0,2.5; -1,1.5；坐标支持表达式。</p>
-        </div>
-      </div>
-
       <!-- 小屏：右侧抽屉 -->
       <transition name="slide-right">
-        <aside v-if="rightOpen" class="sm:hidden fixed inset-y-0 right-0 w-72 max-w-full bg-slate-900 border-l border-slate-800 z-40">
-          <div class="flex flex-col h-full w-full">
+        <aside v-if="rightOpen" class="sm:hidden fixed inset-x-0 bottom-0 w-full max-h-[76vh] bg-slate-900 border-t border-slate-800 z-40 rounded-t-lg shadow-2xl">
+          <div class="flex flex-col h-full w-full overflow-hidden">
             <header class="px-3 py-2 border-b border-slate-800 flex items-center justify-between">
               <span class="font-semibold text-xs tracking-wide uppercase text-slate-300">{{ ui.mode === "basic" ? "属性面板" : "推理面板" }}</span>
               <button type="button" class="text-[11px] text-slate-400 hover:text-slate-200" @click="toggleRight()">收起</button>
@@ -432,6 +407,17 @@ watch(
 );
 
 watch(autoCenterOnCreate, () => persistPreferences());
+
+watch(rightOpen, (open) => {
+  if (open) leftOpen.value = false;
+});
+
+watch(leftOpen, (open) => {
+  if (open) {
+    ui.isRightPanelOpen = false;
+    ui.isAiPanelOpen = false;
+  }
+});
 
 function onThemeSelect(event: Event) {
   const value = (event.target as HTMLSelectElement).value as UITheme;
@@ -639,8 +625,26 @@ onBeforeUnmount(() => {
 });
 
 function toggleRight() {
-  if (ui.mode === "basic") ui.toggleRightPanel();
-  else ui.toggleAiPanel();
+  if (ui.mode === "basic") {
+    const next = !ui.isRightPanelOpen;
+    ui.isRightPanelOpen = next;
+    ui.isAiPanelOpen = false;
+    if (next) leftOpen.value = false;
+  } else {
+    const next = !ui.isAiPanelOpen;
+    ui.isAiPanelOpen = next;
+    ui.isRightPanelOpen = false;
+    if (next) leftOpen.value = false;
+  }
+}
+
+function toggleLeft() {
+  const next = !leftOpen.value;
+  leftOpen.value = next;
+  if (next) {
+    ui.isRightPanelOpen = false;
+    ui.isAiPanelOpen = false;
+  }
 }
 
 function handleGlobalKeydown(evt: KeyboardEvent) {
@@ -889,13 +893,31 @@ function createCustomComposite() {
 </script>
 
 <style scoped>
+.slide-left-enter-active,
+.slide-left-leave-active,
 .slide-right-enter-active,
 .slide-right-leave-active {
   transition: transform 0.18s ease-out, opacity 0.18s ease-out;
 }
+
+.slide-left-enter-from,
+.slide-left-leave-to {
+  transform: translateX(-100%);
+  opacity: 0;
+}
+
 .slide-right-enter-from,
 .slide-right-leave-to {
   transform: translateX(100%);
   opacity: 0;
+}
+
+@media (max-width: 639px) {
+  .slide-left-enter-from,
+  .slide-left-leave-to,
+  .slide-right-enter-from,
+  .slide-right-leave-to {
+    transform: translateY(100%);
+  }
 }
 </style>

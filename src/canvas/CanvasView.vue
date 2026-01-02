@@ -1,5 +1,5 @@
 <template>
-  <div class="relative w-full h-full canvas-surface">
+  <div class="absolute inset-0 w-full h-full canvas-surface">
     <canvas
       ref="canvasRef"
       class="w-full h-full"
@@ -47,10 +47,12 @@ import { screenToWorld, panByPixels, zoomAt, worldToScreen } from "@/canvas/util
 import { hitTestScene } from "@/canvas/utils/hitTest";
 import { useViewStore } from "@/stores/view";
 import { computeCompositeProperties } from "@/core/geometry/properties";
+import { useUiStore } from "@/stores/ui";
 
 const canvasRef = ref<HTMLCanvasElement | null>(null);
 const geometryStore = useGeometryStore();
 const viewStore = useViewStore();
+const uiStore = useUiStore();
 const isGridView = computed(() => viewStore.viewMode === "grid");
 
 let ctx: CanvasRenderingContext2D | null = null;
@@ -522,6 +524,14 @@ watch(
     if (ctx) renderAll();
   },
   { flush: "post" }
+);
+
+watch(
+  () => uiStore.theme,
+  () => {
+    if (ctx) renderAll();
+  },
+  { immediate: true }
 );
 
 watch(
