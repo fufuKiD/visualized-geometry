@@ -14,9 +14,9 @@
           :value="ui.theme"
           @change="onThemeSelect"
         >
-          <option value="dark">暗色</option>
-          <option value="light">明亮</option>
-          <option value="green">护眼绿</option>
+          <option value="light">浅色</option>
+          <option value="dark">深色</option>
+          <option value="green">豆沙绿</option>
         </select>
 
         <!-- 桌面：左创建开关 -->

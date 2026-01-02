@@ -354,9 +354,9 @@
             @click="select(rel.id)"
           >
             <div class="flex items-center justify-between">
-              <div class="text-xs text-slate-400 font-mono">{{ rel.id }}</div>
-              <div class="text-xs text-slate-300 font-mono">
-                {{ relSymbol(rel.relationType) }} {{ relName(rel.relationType) }}
+              <div class="text-xs text-slate-300 font-mono flex items-center gap-1">
+                <span>{{ relSymbol(rel.relationType) }}</span>
+                <span>{{ relName(rel.relationType) }}</span>
               </div>
             </div>
 
@@ -496,18 +496,34 @@
 
     <div v-else-if="activeTab === 'code'" class="space-y-3">
       <div class="rounded border border-slate-700 bg-slate-900/40 p-2 space-y-2">
-        <div class="flex items-center justify-between">
+        <div class="flex flex-col gap-2">
           <div class="text-sm font-semibold">场景代码（只读）</div>
-          <button
-            class="text-xs px-2 py-1 rounded border border-slate-700 text-slate-300 hover:bg-slate-800/40"
-            type="button"
-            @click="copySceneJson"
-          >
-            复制 JSON
-          </button>
+          <div class="flex items-center justify-between gap-2 flex-wrap">
+            <div class="flex items-center gap-2 text-[11px]">
+              <button
+                v-for="tab in codeTabs"
+                :key="tab.key"
+                type="button"
+                class="px-3 py-1 rounded-full border transition"
+                :class="codeTab === tab.key
+                  ? 'bg-sky-500 text-white border-sky-500 shadow-sm'
+                  : 'bg-slate-900/60 text-slate-200 border-slate-600 hover:border-slate-400 hover:bg-slate-800/70'"
+                @click="codeTab = tab.key"
+              >
+                {{ tab.label }}
+              </button>
+            </div>
+            <button
+              class="text-xs px-3 py-1 rounded border border-slate-600 text-slate-100 hover:border-sky-500/70 hover:bg-slate-800/60"
+              type="button"
+              @click="copySceneCode"
+            >
+              复制当前
+            </button>
+          </div>
         </div>
-        <div class="text-[10px] text-slate-500">用于查看当前场景的结构化 JSON，便于分享或对照。</div>
-        <pre class="text-[11px] leading-relaxed bg-slate-950/40 border border-slate-800 rounded p-2 overflow-auto max-h-64 whitespace-pre-wrap">{{ sceneJson }}</pre>
+        <div class="text-[10px] text-slate-500">{{ codeTabDesc }}</div>
+        <pre class="text-[11px] leading-relaxed bg-slate-950/40 border border-slate-800 rounded p-2 overflow-auto max-h-64 whitespace-pre-wrap">{{ sceneCode }}</pre>
       </div>
       <div v-if="copyHint" class="text-xs text-emerald-300">{{ copyHint }}</div>
     </div>
@@ -523,6 +539,13 @@ import type { SaveIndexEntryV1 } from "@/storage/types";
 
 const geometry = useGeometryStore();
 const activeTab = ref<'attr' | 'relations' | 'storage' | 'code'>('attr');
+const codeTabs = [
+  { key: 'json', label: 'JSON', desc: '结构化场景快照，便于导入/对照/分享。' },
+  { key: 'dsl', label: '文本', desc: '可读性好的点/线/圆/关系清单，便于口述或贴到文档。' },
+  { key: 'html', label: 'HTML', desc: '嵌入网页的最小片段，内含数据脚本标签。' },
+] as const;
+type CodeTabKey = typeof codeTabs[number]['key'];
+const codeTab = ref<CodeTabKey>('json');
 const tabTitle = computed(() => {
   switch (activeTab.value) {
     case 'relations':
@@ -767,11 +790,66 @@ const isSaving = ref(false);
 const saveMsg = ref<string | null>(null);
 const saveMsgOk = ref(true);
 const copyHint = ref<string | null>(null);
+const codeTabDesc = computed(() => codeTabs.find((t) => t.key === codeTab.value)?.desc ?? "");
 
 const sceneJson = computed(() => {
   const res = geometry.exportToJson(true);
   if (res.ok && res.json) return res.json;
   return res.message ?? "";
+});
+
+const sceneDsl = computed(() => {
+  const parts: string[] = [];
+  const fmtNum = (n: number) => Number.isFinite(n) ? Number(n.toFixed(3)) : n;
+
+  const points = Object.values(geometry.scene.points);
+  parts.push(`# Points (${points.length})`);
+  for (const p of points) {
+    parts.push(`${p.label ?? p.id}: (${fmtNum(p.x)}, ${fmtNum(p.y)})`);
+  }
+
+  const segments = Object.values(geometry.scene.segments);
+  parts.push(`\n# Segments (${segments.length})`);
+  for (const s of segments) {
+    const a = geometry.scene.points[s.startPointId]?.label ?? s.startPointId;
+    const b = geometry.scene.points[s.endPointId]?.label ?? s.endPointId;
+    const label = s.label ?? `${a}${b}`;
+    parts.push(`${label}: ${a} - ${b}`);
+  }
+
+  const circles = Object.values(geometry.scene.circles);
+  parts.push(`\n# Circles (${circles.length})`);
+  for (const c of circles) {
+    const center = geometry.scene.points[c.centerPointId]?.label ?? c.centerPointId;
+    parts.push(`${c.label ?? center}: center=${center}, r=${fmtNum(c.radius)}`);
+  }
+
+  const relations = Object.values(geometry.scene.relations ?? {});
+  parts.push(`\n# Relations (${relations.length})`);
+  for (const r of relations) {
+    const names = (r.entityIds ?? []).map((id) => primitiveLabel(id)).join(', ');
+    parts.push(`${relSymbol(r.relationType)} ${relName(r.relationType)}: ${names}`);
+  }
+
+  return parts.join('\n');
+});
+
+const sceneHtml = computed(() => {
+  const json = sceneJson.value || '{}';
+  return [
+    "<!-- 将数据 embed 在页面，便于外部脚本读取并渲染 -->",
+    '<div id="vg-canvas"></div>',
+    '<script type="application/json" id="vg-scene-data">',
+    json,
+    '<\\/script>',
+    "<!-- 这里可以挂接你的渲染脚本，读取上面的 JSON 后自行绘制 -->",
+  ].join('\n');
+});
+
+const sceneCode = computed(() => {
+  if (codeTab.value === 'dsl') return sceneDsl.value;
+  if (codeTab.value === 'html') return sceneHtml.value;
+  return sceneJson.value;
 });
 
 /** 导入 */
@@ -1036,6 +1114,14 @@ async function copySceneJson() {
     return;
   }
   await safeCopyToClipboard(sceneJson.value, "已复制场景 JSON");
+}
+
+async function copySceneCode() {
+  if (!sceneCode.value) {
+    copyHint.value = "暂无内容";
+    return;
+  }
+  await safeCopyToClipboard(sceneCode.value, "已复制场景代码");
 }
 
 /** ✅ 旧版功能：关系符号/名称 + label 拼接（完全沿用你旧版） */
