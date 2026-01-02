@@ -82,6 +82,25 @@
         >
           <div class="text-sm font-semibold">点 {{ point?.label ?? "" }}</div>
 
+          <div class="text-xs text-slate-400">名称</div>
+          <div class="flex items-center gap-2">
+            <input
+              v-model="pointName"
+              class="w-full rounded border border-slate-700 bg-slate-950/40 px-2 py-1 text-sm text-slate-100 outline-none focus:border-sky-500/70"
+              @focus="isNameFocused = true"
+              @blur="isNameFocused = false"
+              @keydown.enter.prevent="applyPointRename"
+            />
+            <button
+              class="text-xs px-2 py-1 rounded border border-slate-600 hover:border-sky-500/70 hover:bg-slate-800/60"
+              type="button"
+              @click="applyPointRename"
+            >
+              改名
+            </button>
+          </div>
+          <div v-if="pointNameError" class="text-xs text-rose-300">{{ pointNameError }}</div>
+
           <div class="text-xs text-slate-400">表达式</div>
           <div class="text-sm font-mono">x: {{ point?.xExpr }}</div>
           <div class="text-sm font-mono">y: {{ point?.yExpr }}</div>
@@ -183,10 +202,14 @@
         >
           <div class="rounded border border-slate-700 bg-slate-900/40 p-2 space-y-2">
             <div class="flex items-center justify-between">
-              <div class="text-sm font-semibold">组合图形</div>
-              <div class="text-[11px] text-slate-400 font-mono">
-                {{ composite?.templateKey ?? "custom" }}
+              <div class="text-sm font-semibold truncate">{{ compositeDisplayName }}</div>
+              <div class="text-[11px] text-slate-400 font-mono" v-if="composite?.templateKey">
+                key: {{ composite?.templateKey }}
               </div>
+            </div>
+
+            <div v-if="compositeTemplateLabel" class="text-[11px] text-amber-300">
+              模板：{{ compositeTemplateLabel }}
             </div>
 
             <div class="grid grid-cols-2 gap-2">
@@ -552,7 +575,7 @@
 
 <script setup lang="ts">
 import { computed, watch, ref, onMounted, reactive } from "vue";
-import { useGeometryStore } from "@/stores/geometry";
+import { useGeometryStore, templateLabel } from "@/stores/geometry";
 import { computeCompositeProperties } from "@/core/geometry/properties";
 import type { SaveIndexEntryV1 } from "@/storage/types";
 
@@ -590,6 +613,9 @@ const relation = computed(() =>
 const composite = computed(() =>
   selectedId.value ? geometry.scene.composites?.[selectedId.value] : undefined
 );
+
+const compositeTemplateLabel = computed(() => templateLabel(composite.value?.templateKey) ?? null);
+const compositeDisplayName = computed(() => composite.value?.label ?? compositeTemplateLabel.value ?? "组合图形");
 
 const compositeParams = computed(() => {
   const entries = Object.entries(composite.value?.templateParams ?? {}).filter(([, v]) =>
@@ -789,6 +815,27 @@ function onNewScene() {
   saveMsg.value = "已新建空白场景";
 }
 
+const pointName = ref("");
+const pointNameError = ref<string | null>(null);
+const isNameFocused = ref(false);
+
+watch(
+  () => selectedId.value,
+  () => {
+    pointNameError.value = null;
+    pointName.value = point.value?.label ?? "";
+  },
+  { immediate: true }
+);
+
+watch(
+  () => point.value?.label,
+  (label) => {
+    if (isNameFocused.value) return;
+    pointName.value = label ?? "";
+  }
+);
+
 /** Step3：编辑点表单状态 */
 const editX = ref("");
 const editY = ref("");
@@ -831,6 +878,19 @@ function resetPointEdit() {
   editX.value = point.value.xExpr;
   editY.value = point.value.yExpr;
   isEditDirty.value = false;
+}
+
+function applyPointRename() {
+  pointNameError.value = null;
+  if (!selectedId.value || !point.value) return;
+
+  const res = geometry.renamePoint(selectedId.value, pointName.value);
+  if (!res.ok) {
+    pointNameError.value = res.message ?? "重命名失败";
+    return;
+  }
+
+  pointName.value = geometry.scene.points[selectedId.value]?.label ?? pointName.value.trim();
 }
 
 function applyPointEdit() {

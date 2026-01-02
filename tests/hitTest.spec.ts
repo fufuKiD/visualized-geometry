@@ -52,8 +52,9 @@ describe("Canvas hit testing (FR3.3)", () => {
     } as any;
 
     // 给线段端点补点
-    (scene.points as any).P1 = { id: "P1", type: "point", x: -1, y: 0 };
-    (scene.points as any).P2 = { id: "P2", type: "point", x: 1, y: 0 };
+    // 端点放远一些，确保“附近无点”
+    (scene.points as any).P1 = { id: "P1", type: "point", x: -20, y: 0 };
+    (scene.points as any).P2 = { id: "P2", type: "point", x: 20, y: 0 };
 
     const midWorld = { x: 0, y: 0 };
     const click = worldToScreen(view, midWorld);

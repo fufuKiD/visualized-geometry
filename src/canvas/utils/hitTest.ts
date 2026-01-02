@@ -19,9 +19,9 @@ export interface HitTestOptions {
 }
 
 // 这些值后续可以通过 UI 调整，这里先给一个经验默认值
-const DEFAULT_POINT_RADIUS = 8;
-const DEFAULT_SEGMENT_TOL = 6;
-const DEFAULT_CIRCLE_TOL = 6;
+const DEFAULT_POINT_RADIUS = 10;
+const DEFAULT_SEGMENT_TOL = 5;
+const DEFAULT_CIRCLE_TOL = 4;
 const DEFAULT_RELATION_RADIUS = 28;
 
 // 点优先，其次 relation（因为有可视化标记），再线段，再圆
@@ -158,10 +158,10 @@ export function hitTestScene(
 
   if (hits.length === 0) return null;
 
-  // ✅ 排序：先距离，再 kind 优先级
+  // ✅ 排序：先按照 kind 权重（点/关系优先），再按距离
   hits.sort((a, b) => {
-    if (a.distancePx !== b.distancePx) return a.distancePx - b.distancePx;
-    return KIND_WEIGHT[a.kind] - KIND_WEIGHT[b.kind];
+      if (KIND_WEIGHT[a.kind] !== KIND_WEIGHT[b.kind]) return KIND_WEIGHT[a.kind] - KIND_WEIGHT[b.kind];
+      return a.distancePx - b.distancePx;
   });
 
   return hits[0];

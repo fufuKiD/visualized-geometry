@@ -28,11 +28,11 @@ function findButton(wrapper: any, text: string) {
 function findEditInputs(wrapper: any) {
   // ✅ 编辑点的两个输入框（editX/editY）特点：
   // - type 不是 file
-  // - 没有 placeholder（创建点输入框和 saveName 都有 placeholder）
+  // - 使用 font-mono 样式（区分于重命名输入框）
   return wrapper
     .findAll("input")
     .filter((i: any) => (i.attributes("type") ?? "text") !== "file")
-    .filter((i: any) => !i.attributes("placeholder"));
+    .filter((i: any) => i.classes().includes("font-mono"));
 }
 
 describe("PropertiesPanel", () => {

@@ -30,6 +30,8 @@ export interface PointPrimitive extends BasePrimitive {
   yEval: ParsedExpression;
   x: number;
   y: number;
+  /** 来源标记：用户/自动交点/AI 等，便于自动清理 */
+  source?: string;
 }
 
 /**

@@ -106,6 +106,26 @@ export interface CompositeTemplateParams {
   tangentLength?: number;
 }
 
+export const COMPOSITE_TEMPLATE_LABELS: Record<CompositeTemplateKey, string> = {
+  right_triangle: "直角三角形",
+  rectangle: "矩形",
+  isosceles_triangle: "等腰三角形",
+  equilateral_triangle: "等边三角形",
+  square: "正方形",
+  parallelogram: "平行四边形",
+  trapezoid_isosceles: "等腰梯形",
+  trapezoid_right: "直角梯形",
+  triangle_2s1a: "两边一角三角形",
+  circle_chord: "圆 + 弦",
+  circle_tangent: "圆 + 切线",
+};
+
+export function templateLabel(key?: string | null): string | undefined {
+  if (!key) return undefined;
+  if (key === "custom_polygon") return "自定义多边形";
+  return COMPOSITE_TEMPLATE_LABELS[key as CompositeTemplateKey];
+}
+
 // ---- 内部表达式解析结果 ----
 interface ParseResult {
   ok: boolean;
@@ -223,6 +243,141 @@ function coerceNumber(v: any, fallback: number): number {
   return Number.isFinite(n) ? n : fallback;
 }
 
+const INTERSECTION_EPS = 1e-6;
+
+type XY = { x: number; y: number };
+
+function almostSamePoint(a: XY, b: XY, eps = INTERSECTION_EPS): boolean {
+  return Math.hypot(a.x - b.x, a.y - b.y) <= eps;
+}
+
+function circleRadius(circle: Circle): number {
+  return Math.abs(circle.radius);
+}
+
+function segmentCircleIntersectionPoints(
+  seg: Segment,
+  circle: Circle,
+  scene: GeometryScene,
+  eps = INTERSECTION_EPS
+): XY[] {
+  const p1 = scene.points[seg.startPointId];
+  const p2 = scene.points[seg.endPointId];
+  const center = scene.points[circle.centerPointId];
+  if (!p1 || !p2 || !center) return [];
+
+  const d = { x: p2.x - p1.x, y: p2.y - p1.y };
+  const f = { x: p1.x - center.x, y: p1.y - center.y };
+  const r = circleRadius(circle);
+
+  const a = d.x * d.x + d.y * d.y;
+  if (a <= eps) return [];
+
+  const b = 2 * (f.x * d.x + f.y * d.y);
+  const c = f.x * f.x + f.y * f.y - r * r;
+
+  const disc = b * b - 4 * a * c;
+  if (disc < -eps) return [];
+
+  const results: XY[] = [];
+  const sqrtDisc = Math.sqrt(Math.max(disc, 0));
+  const t1 = (-b - sqrtDisc) / (2 * a);
+  const t2 = (-b + sqrtDisc) / (2 * a);
+  const candidates = [t1, t2];
+
+  for (const t of candidates) {
+    if (t < -eps || t > 1 + eps) continue;
+    const pt = { x: p1.x + t * d.x, y: p1.y + t * d.y };
+    results.push(pt);
+  }
+
+  return results;
+}
+
+function circleCircleIntersectionPoints(
+  c1: Circle,
+  c2: Circle,
+  scene: GeometryScene,
+  eps = INTERSECTION_EPS
+): XY[] {
+  const p1 = scene.points[c1.centerPointId];
+  const p2 = scene.points[c2.centerPointId];
+  if (!p1 || !p2) return [];
+
+  const r1 = circleRadius(c1);
+  const r2 = circleRadius(c2);
+  const dx = p2.x - p1.x;
+  const dy = p2.y - p1.y;
+  const d = Math.hypot(dx, dy);
+
+  // 重合或间隔太远/包裹不交
+  if (d < eps && Math.abs(r1 - r2) < eps) return [];
+  if (d > r1 + r2 + eps) return [];
+  if (d < Math.abs(r1 - r2) - eps) return [];
+  if (d < eps) return [];
+
+  const a = (r1 * r1 - r2 * r2 + d * d) / (2 * d);
+  const hSq = r1 * r1 - a * a;
+  if (hSq < -eps) return [];
+  const h = Math.sqrt(Math.max(hSq, 0));
+
+  const xm = p1.x + (a * dx) / d;
+  const ym = p1.y + (a * dy) / d;
+
+  const rx = (-dy * (h / d));
+  const ry = (dx * (h / d));
+
+  if (h <= eps) {
+    return [{ x: xm, y: ym }];
+  }
+
+  return [
+    { x: xm + rx, y: ym + ry },
+    { x: xm - rx, y: ym - ry },
+  ];
+}
+
+function segmentIntersectionPoint(
+  s1: Segment,
+  s2: Segment,
+  scene: GeometryScene,
+  eps = INTERSECTION_EPS
+): XY | null {
+  if (
+    s1.startPointId === s2.startPointId ||
+    s1.startPointId === s2.endPointId ||
+    s1.endPointId === s2.startPointId ||
+    s1.endPointId === s2.endPointId
+  ) {
+    return null;
+  }
+
+  const p = scene.points[s1.startPointId];
+  const p2 = scene.points[s1.endPointId];
+  const q = scene.points[s2.startPointId];
+  const q2 = scene.points[s2.endPointId];
+  if (!p || !p2 || !q || !q2) return null;
+
+  const r = { x: p2.x - p.x, y: p2.y - p.y };
+  const s = { x: q2.x - q.x, y: q2.y - q.y };
+
+  const denom = r.x * s.y - r.y * s.x;
+  if (Math.abs(denom) <= eps) return null;
+
+  const qp = { x: q.x - p.x, y: q.y - p.y };
+  const t = (qp.x * s.y - qp.y * s.x) / denom;
+  const u = (qp.x * r.y - qp.y * r.x) / denom;
+
+  if (t < -eps || t > 1 + eps) return null;
+  if (u < -eps || u > 1 + eps) return null;
+
+  const candidate = { x: p.x + t * r.x, y: p.y + t * r.y };
+  const endpoints = [p, p2, q, q2];
+  if (endpoints.some((pt) => almostSamePoint(pt, candidate, eps))) return null;
+
+  return candidate;
+}
+
 function deriveCountersFromScene(scene: GeometryScene): { nextIdCounter: number; nextLabelIndex: number } {
   // 1) nextIdCounter: 从形如 "P_12" / "S_3" / "C_9" 中取最大数字 + 1
   let max = -1;
@@ -294,6 +449,7 @@ export const useGeometryStore = defineStore("geometry", {
     currentTool: "point" as GeometryTool,
     selectedId: null as string | null,
     sceneRevision: 0,
+    autoIntersectionPointIds: new Set<string>(),
 
     // ✅ FR9.2：给 UI 用的 lastOpened（不强依赖，但有用）
     lastOpenedId: safeGetLastOpened() as string | null,
@@ -412,6 +568,39 @@ export const useGeometryStore = defineStore("geometry", {
       return { ok: true };
     },
 
+    renamePoint(pointId: string, nextLabel: string): UpdatePointResult {
+      const point = this.scene.points[pointId];
+      if (!point) return { ok: false, message: "点不存在" };
+
+      const trimmed = (nextLabel ?? "").trim();
+      if (!trimmed) return { ok: false, message: "名称不能为空" };
+
+      const duplicate = Object.values(this.scene.points).find(
+        (p) => p.id !== pointId && (p.label ?? "").toLowerCase() === trimmed.toLowerCase()
+      );
+      if (duplicate) {
+        return { ok: false, message: `已存在同名点：${trimmed}` };
+      }
+
+      const prevLabel = point.label;
+      point.label = trimmed;
+
+      for (const seg of Object.values(this.scene.segments)) {
+        const a = this.scene.points[seg.startPointId];
+        const b = this.scene.points[seg.endPointId];
+        if (!a || !b || !prevLabel) continue;
+
+        if (a.id === pointId && seg.label === `${prevLabel}${b.label ?? "P"}`) {
+          seg.label = `${trimmed}${b.label ?? "P"}`;
+        } else if (b.id === pointId && seg.label === `${a.label ?? "P"}${prevLabel}`) {
+          seg.label = `${a.label ?? "P"}${trimmed}`;
+        }
+      }
+
+      this.bumpSceneRevision();
+      return { ok: true };
+    },
+
     addLineFromInput(
       x1: string,
       y1: string,
@@ -481,7 +670,8 @@ export const useGeometryStore = defineStore("geometry", {
     addCircleFromInput(
       cxExpr: string,
       cyExpr: string,
-      rExpr: string
+      rExpr: string,
+      options?: { skipRecompute?: boolean; ownedPointIds?: string[] }
     ): AddCircleResult {
       const centerRes = this.addPointFromInput(cxExpr, cyExpr);
       if (!centerRes.ok || !centerRes.pointId) {
@@ -495,6 +685,8 @@ export const useGeometryStore = defineStore("geometry", {
       if (rRes.value <= 0) return { ok: false, message: "半径必须为正数" };
 
       const id = makeId("C", this.nextIdCounter++);
+      const ownedPointIds = (options?.ownedPointIds ?? []).filter((pid) => pid === centerRes.pointId || pid === radiusRes.pointId);
+
       const circle: Circle = {
         id,
         type: "circle",
@@ -503,9 +695,15 @@ export const useGeometryStore = defineStore("geometry", {
         radiusExpr: rExpr,
         radiusEval: makeParsedExpressionFallback(rExpr, rRes.value),
         radius: rRes.value,
+        ownedPointIds: ownedPointIds.length > 0 ? [...new Set(ownedPointIds)] : undefined,
       };
 
       this.scene.circles[id] = circle;
+
+      if (!options?.skipRecompute) {
+        this.recomputeDeterministicRelations();
+      }
+
       this.bumpSceneRevision();
       return { ok: true, circleId: id };
     },
@@ -513,7 +711,7 @@ export const useGeometryStore = defineStore("geometry", {
     addCircleFromPoints(
       centerPointId: string,
       radiusPointId: string,
-      options?: { ownedPointIds?: string[] }
+      options?: { ownedPointIds?: string[]; skipRecompute?: boolean }
     ): AddCircleResult {
       if (centerPointId === radiusPointId) {
         return { ok: false, message: "圆心和圆上点不能是同一个点" };
@@ -543,6 +741,11 @@ export const useGeometryStore = defineStore("geometry", {
       };
 
       this.scene.circles[id] = circle;
+
+      if (!options?.skipRecompute) {
+        this.recomputeDeterministicRelations();
+      }
+
       this.bumpSceneRevision();
       return { ok: true, circleId: id };
     },
@@ -558,6 +761,8 @@ export const useGeometryStore = defineStore("geometry", {
       const deleted = new Set<string>();
       const point = this.scene.points[pointId];
       if (!point) return deleted;
+
+      this.autoIntersectionPointIds.delete(pointId);
 
       for (const seg of Object.values(this.scene.segments)) {
         if (seg.startPointId === pointId || seg.endPointId === pointId) deleted.add(seg.id);
@@ -596,6 +801,8 @@ export const useGeometryStore = defineStore("geometry", {
 
       for (const rel of Object.values(this.scene.relations)) {
         if (excludingIds.has(rel.id)) continue;
+        const src = rel.source ?? (rel as any).source;
+        if (src === "deterministic" || src === "deterministic-composite") continue;
         if (rel.entityIds.includes(pointId)) return true;
       }
 
@@ -729,6 +936,8 @@ export const useGeometryStore = defineStore("geometry", {
 
     // ✅ FR6：只刷新 deterministic，保留 manual/ai
     recomputeDeterministicRelations() {
+      this.autoCreateIntersectionPoints();
+
       const keep: Record<string, Relation> = {};
       for (const [rid, rel] of Object.entries(this.scene.relations)) {
         const src = rel.source ?? (rel as any).source ?? "deterministic";
@@ -809,6 +1018,141 @@ export const useGeometryStore = defineStore("geometry", {
       this.scene.relations = { ...keep, ...deterministicById };
 
       this.bumpSceneRevision();
+    },
+
+    autoCreateIntersectionPoints(): number {
+      const autoSet = this.autoIntersectionPointIds;
+      const segments = Object.values(this.scene.segments);
+      const circles = Object.values(this.scene.circles);
+      const pending: XY[] = [];
+
+      const existingAutoEntries = Object.entries(this.scene.points).filter(
+        ([id, p]) => p.source === "auto-intersection" || autoSet.has(id)
+      );
+      const reused: { id: string; pt: XY }[] = [];
+      const matchedExisting = new Set<string>();
+
+      const matchExisting = (candidate: XY) => {
+        for (const [id, p] of existingAutoEntries) {
+          if (matchedExisting.has(id)) continue;
+          if (almostSamePoint(p, candidate)) {
+            matchedExisting.add(id);
+            reused.push({ id, pt: candidate });
+            return true;
+          }
+        }
+        return false;
+      };
+
+      const hasPointNearby = (candidate: XY) => {
+        for (const p of Object.values(this.scene.points)) {
+          if (almostSamePoint(p, candidate)) return true;
+        }
+        for (const p of pending) {
+          if (almostSamePoint(p, candidate)) return true;
+        }
+        return false;
+      };
+
+      for (let i = 0; i < segments.length; i++) {
+        for (let j = i + 1; j < segments.length; j++) {
+          const inter = segmentIntersectionPoint(segments[i], segments[j], this.scene);
+          if (!inter) continue;
+          if (matchExisting(inter)) continue;
+          if (hasPointNearby(inter)) continue;
+          pending.push(inter);
+        }
+      }
+
+      for (const seg of segments) {
+        for (const c of circles) {
+          const inters = segmentCircleIntersectionPoints(seg, c, this.scene);
+          for (const pt of inters) {
+            if (matchExisting(pt)) continue;
+            if (hasPointNearby(pt)) continue;
+            pending.push(pt);
+          }
+        }
+      }
+
+      for (let i = 0; i < circles.length; i++) {
+        for (let j = i + 1; j < circles.length; j++) {
+          const inters = circleCircleIntersectionPoints(circles[i], circles[j], this.scene);
+          for (const pt of inters) {
+            if (matchExisting(pt)) continue;
+            if (hasPointNearby(pt)) continue;
+            pending.push(pt);
+          }
+        }
+      }
+
+      for (const { id, pt } of reused) {
+        const xExpr = pt.x.toFixed(3);
+        const yExpr = pt.y.toFixed(3);
+        const prev = this.scene.points[id];
+        if (!prev) continue;
+        this.scene.points[id] = {
+          ...prev,
+          x: pt.x,
+          y: pt.y,
+          xExpr,
+          yExpr,
+          xEval: makeParsedExpressionFallback(xExpr, pt.x),
+          yEval: makeParsedExpressionFallback(yExpr, pt.y),
+          source: prev.source ?? "auto-intersection",
+        };
+        autoSet.add(id);
+      }
+
+      for (const pt of pending) {
+        const id = makeId("P", this.nextIdCounter++);
+        const label = indexToLabel(this.nextLabelIndex++);
+        const xExpr = pt.x.toFixed(3);
+        const yExpr = pt.y.toFixed(3);
+
+        this.scene.points[id] = {
+          id,
+          type: "point",
+          label,
+          x: pt.x,
+          y: pt.y,
+          xExpr,
+          yExpr,
+          xEval: makeParsedExpressionFallback(xExpr, pt.x),
+          yEval: makeParsedExpressionFallback(yExpr, pt.y),
+          source: "auto-intersection",
+        };
+        autoSet.add(id);
+      }
+
+      const isPointReferenced = (pid: string): boolean => {
+        for (const seg of Object.values(this.scene.segments)) {
+          if (seg.startPointId === pid || seg.endPointId === pid) return true;
+          if (seg.ownedPointIds?.includes(pid)) return true;
+        }
+        for (const c of Object.values(this.scene.circles)) {
+          if (c.centerPointId === pid) return true;
+          if (c.ownedPointIds?.includes(pid)) return true;
+        }
+        for (const rel of Object.values(this.scene.relations)) {
+          const src = rel.source ?? (rel as any).source;
+          if (src === "deterministic" || src === "deterministic-composite") continue;
+          if (rel.entityIds.includes(pid)) return true;
+        }
+        for (const cmp of Object.values(this.scene.composites)) {
+          if (cmp.children?.includes(pid) || cmp.ownedPointIds?.includes(pid)) return true;
+        }
+        return false;
+      };
+
+      for (const [id] of existingAutoEntries) {
+        if (matchedExisting.has(id)) continue;
+        if (isPointReferenced(id)) continue;
+        delete this.scene.points[id];
+        autoSet.delete(id);
+      }
+
+      return pending.length;
     },
 
     setSelectedId(id: string | null) {
@@ -1071,6 +1415,7 @@ export const useGeometryStore = defineStore("geometry", {
           ownsPoints: true,
           ownedPointIds: [...pointIds],
           templateKey,
+          label: templateLabel(templateKey) ?? "组合图形",
         });
 
         this.scene.composites[composite.id] = composite;
@@ -1358,7 +1703,7 @@ export const useGeometryStore = defineStore("geometry", {
           const centerId = pointIds[c.centerIdx];
           const radiusId = pointIds[c.radiusIdx];
           if (!centerId || !radiusId) continue;
-          const res = this.addCircleFromPoints(centerId, radiusId);
+          const res = this.addCircleFromPoints(centerId, radiusId, { skipRecompute: true });
           if (!res.ok || !res.circleId) throw new Error(res.message ?? "圆创建失败");
           circleIds.push(res.circleId);
         }
@@ -1405,6 +1750,7 @@ export const useGeometryStore = defineStore("geometry", {
           ownedPointIds: [...pointIds],
           templateKey,
           templateParams,
+          label: template.label,
         });
 
         this.scene.composites[composite.id] = composite;
