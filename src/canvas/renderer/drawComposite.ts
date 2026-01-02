@@ -58,30 +58,6 @@ export function drawComposite(
   ctx.fill();
   ctx.stroke();
 
-  // 标注组合标签（模板 key 或 label），方便在 Canvas 上识别
-  const centroid = polygonCentroid(vertices);
-  const centerScreen = worldToScreen(view, centroid);
-  const label = composite.label ?? composite.templateKey ?? composite.id;
-
-  if (label) {
-    ctx.font = "12px sans-serif";
-    const metrics = ctx.measureText(label);
-    const padding = 4;
-    const boxWidth = metrics.width + padding * 2;
-    const boxHeight = 16;
-    const boxX = centerScreen.x - boxWidth / 2;
-    const boxY = centerScreen.y - boxHeight / 2;
-
-    ctx.fillStyle = "rgba(15, 23, 42, 0.75)";
-    ctx.strokeStyle = stroke;
-    ctx.lineWidth = 1;
-    ctx.fillRect(boxX, boxY, boxWidth, boxHeight);
-    ctx.strokeRect(boxX, boxY, boxWidth, boxHeight);
-
-    ctx.fillStyle = stroke;
-    ctx.fillText(label, centerScreen.x - metrics.width / 2, boxY + boxHeight - padding);
-  }
-
   ctx.restore();
 }
 

@@ -385,6 +385,9 @@ function handlePointerDownDefault(evt: PointerEvent, screenPos: Vec2, preHit?: R
 
   if (hit) {
     if (hit.kind === "point") {
+      selectionState.selectedIds.clear();
+      selectionState.selectedIds.add(hit.id);
+      geometryStore.setSelectedId(hit.id);
       setDragCandidate(hit.id, screenPos);
       focusElementById(hit.id);
       renderAll();

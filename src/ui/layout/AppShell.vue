@@ -51,6 +51,12 @@
           <span v-else class="text-slate-400">展开</span>
         </button>
 
+        <!-- 当前工具指示 -->
+        <div class="inline-flex items-center gap-1 px-2 py-1 rounded border border-slate-700/70 bg-slate-800/60 text-[11px] text-slate-200">
+          <span class="text-slate-400">当前工具</span>
+          <span class="font-semibold">{{ currentToolLabel }}</span>
+        </div>
+
         <!-- 选中态指示 + 快速删除 -->
         <div class="hidden sm:flex items-center gap-2 ml-2 text-[11px] text-slate-300">
           <span class="px-2 py-1 rounded border border-slate-700/70 bg-slate-800/60">
@@ -630,6 +636,16 @@ const selectedLabel = computed(() => {
   const cmp = geometry.scene.composites?.[id];
   if (cmp) return cmp.label ?? (cmp.templateKey ? `组合(${cmp.templateKey})` : id);
   return id;
+});
+
+const currentToolLabel = computed(() => {
+  const map: Record<string, string> = {
+    point: "点",
+    segment: "线段",
+    circle: "圆",
+    composite: "多边形",
+  };
+  return map[geometry.currentTool] ?? "未选择";
 });
 
 function onDeleteSelected() {

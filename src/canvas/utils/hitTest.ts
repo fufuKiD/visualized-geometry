@@ -1,9 +1,10 @@
 // src/canvas/utils/hitTest.ts
 import type { Vec2, ViewState } from "@/canvas/types";
 import type { GeometryScene } from "@/core/geometry/types";
+import { computeCompositeProperties } from "@/core/geometry/properties";
 import { worldToScreen } from "@/canvas/utils/geom";
 
-export type HitKind = "point" | "segment" | "circle";
+export type HitKind = "point" | "segment" | "circle" | "composite";
 
 export interface HitResult {
   kind: HitKind;
@@ -25,7 +26,8 @@ const DEFAULT_CIRCLE_TOL = 4;
 // 点优先，其次线段，再圆
 const KIND_WEIGHT: Record<HitKind, number> = {
   point: 0,
-  segment: 2,
+  segment: 1,
+  composite: 2,
   circle: 3,
 };
 
@@ -53,6 +55,24 @@ export function hitTestScene(
     const dist = distancePointToSegment(screenPos, a, b);
     if (dist <= segTol) {
       hits.push({ kind: "segment", id: seg.id, distancePx: dist });
+    }
+  }
+
+  // 1.5) 组合图形命中：命中区域为多边形内部（不与线段竞争）
+  for (const cmp of Object.values(scene.composites ?? {})) {
+    try {
+      const props = computeCompositeProperties(cmp, scene);
+      const vertices = props.vertexPointIds
+        .map((pid) => scene.points[pid])
+        .filter((p): p is { x: number; y: number } => Boolean(p));
+      if (vertices.length < 3) continue;
+
+      const polygonScreen = vertices.map((v) => worldToScreen(view, v));
+      if (isPointInPolygon(screenPos, polygonScreen)) {
+        hits.push({ kind: "composite", id: cmp.id, distancePx: 0 });
+      }
+    } catch {
+      // ignore composite property errors
     }
   }
 
@@ -118,6 +138,20 @@ function distancePointToSegment(p: Vec2, a: Vec2, b: Vec2): number {
   const dy = p.y - projY;
 
   return Math.hypot(dx, dy);
+}
+
+function isPointInPolygon(p: Vec2, poly: Vec2[]): boolean {
+  let inside = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const xi = poly[i].x;
+    const yi = poly[i].y;
+    const xj = poly[j].x;
+    const yj = poly[j].y;
+
+    const intersect = yi > p.y !== yj > p.y && p.x < ((xj - xi) * (p.y - yi)) / (yj - yi) + xi;
+    if (intersect) inside = !inside;
+  }
+  return inside;
 }
 
 

@@ -46,11 +46,6 @@
 
       <!-- 选中对象详情（不含关系） -->
       <div v-if="selectedId" class="space-y-3">
-        <div class="rounded border border-slate-700 bg-slate-900/40 p-2">
-          <div class="text-xs text-slate-400">ID</div>
-          <div class="text-sm font-mono">{{ selectedId }}</div>
-        </div>
-
         <div
           v-if="kind === 'relation'"
           class="rounded border border-slate-700 bg-slate-900/40 p-2 text-sm text-slate-300"
@@ -184,16 +179,8 @@
           class="space-y-2"
         >
           <div class="rounded border border-slate-700 bg-slate-900/40 p-2 space-y-2">
-            <div class="flex items-center justify-between">
-              <div class="text-sm font-semibold truncate">{{ compositeDisplayName }}</div>
-              <div class="text-[11px] text-slate-400 font-mono" v-if="composite?.templateKey">
-                key: {{ composite?.templateKey }}
-              </div>
-            </div>
-
-            <div v-if="compositeTemplateLabel" class="text-[11px] text-amber-300">
-              模板：{{ compositeTemplateLabel }}
-            </div>
+            <div class="text-sm font-semibold truncate">{{ compositeDisplayName }}</div>
+            <div v-if="compositeMetaLine" class="text-[11px] text-slate-400">{{ compositeMetaLine }}</div>
 
             <div class="grid grid-cols-2 gap-2">
               <div>
@@ -570,7 +557,9 @@ const composite = computed(() =>
 );
 
 const compositeTemplateLabel = computed(() => templateLabel(composite.value?.templateKey) ?? null);
-const compositeDisplayName = computed(() => composite.value?.label ?? compositeTemplateLabel.value ?? "组合图形");
+
+const isCustomPolygonTemplate = computed(() => composite.value?.templateKey === "custom_polygon");
+const compositeRawLabel = computed(() => composite.value?.label?.trim() ?? "");
 
 const compositeParams = computed(() => {
   const entries = Object.entries(composite.value?.templateParams ?? {}).filter(([, v]) =>
@@ -587,6 +576,64 @@ const compositeProps = computed(() => {
   } catch (e) {
     return null;
   }
+});
+
+const compositeVertexLabels = computed(() => {
+  const ids = compositeProps.value?.vertexPointIds ?? [];
+  return ids
+    .map((pid) => geometry.scene.points[pid]?.label)
+    .filter((v): v is string => Boolean(v && v.trim()));
+});
+
+const compositeVertexPath = computed(() => {
+  if (!compositeVertexLabels.value.length) return null;
+  return compositeVertexLabels.value.join("");
+});
+
+function polygonCountToCn(n: number): string {
+  const map: Record<number, string> = {
+    3: "三",
+    4: "四",
+    5: "五",
+    6: "六",
+    7: "七",
+    8: "八",
+    9: "九",
+    10: "十",
+    11: "十一",
+    12: "十二",
+  };
+  return map[n] ?? `${n}`;
+}
+
+const compositeInferredTypeLabel = computed(() => {
+  const count = compositeProps.value?.vertexPointIds.length ?? 0;
+  if (count === 3) return "三角形";
+  if (count === 4) return "四边形";
+  if (count >= 5) return `${polygonCountToCn(count)}边形`;
+  return "组合图形";
+});
+
+const compositeTypeLabel = computed(() => {
+  if (!isCustomPolygonTemplate.value && compositeTemplateLabel.value) return compositeTemplateLabel.value;
+  return compositeInferredTypeLabel.value;
+});
+
+const compositeDisplayName = computed(() => {
+  const base = compositeRawLabel.value;
+  const genericLabels = ["组合图形", compositeTemplateLabel.value ?? "", "自定义多边形"]
+    .filter(Boolean);
+  const isGeneric = !base || genericLabels.includes(base);
+  const chosen = isGeneric ? compositeTypeLabel.value : base;
+  if (compositeVertexPath.value) return `${chosen} ${compositeVertexPath.value}`;
+  return chosen;
+});
+
+const compositeMetaLine = computed(() => {
+  const count = compositeProps.value?.vertexPointIds.length ?? 0;
+  if (!isCustomPolygonTemplate.value && compositeTemplateLabel.value) return `模板：${compositeTemplateLabel.value}`;
+  if (count >= 3) return `类型：${compositeInferredTypeLabel.value}`;
+  return null;
 });
 
 const compositeEdges = computed(() => compositeProps.value?.edges ?? []);
