@@ -72,8 +72,21 @@
           <span class="font-semibold text-primary">{{ selectedLabel }}</span>
         </div>
 
-        <!-- 清理类操作：新建空白 + 删除并排 -->
-        <div class="flex items-center gap-2 flex-wrap justify-end">
+        <!-- 撤销 / 清理类操作 -->
+        <div class="flex items-center gap-2 flex-wrap justify-end pl-3 border-l border-surface/60">
+          <button
+            type="button"
+            class="btn-ghost"
+            :disabled="true"
+            title="撤销功能待接后端/历史栈"
+          >撤销</button>
+          <button
+            type="button"
+            class="btn-ghost"
+            :disabled="true"
+            title="重做功能待接后端/历史栈"
+          >重做</button>
+
           <button
             type="button"
             class="btn-ghost"
@@ -86,6 +99,39 @@
             :disabled="!selectedId"
             @click="onDeleteSelected"
           >删除</button>
+        </div>
+
+        <!-- 登录入口保持在最右侧 -->
+        <div class="flex items-center ml-1">
+          <button
+            v-if="!auth.loggedIn"
+            type="button"
+            class="btn-ghost"
+            @click="handleLogin"
+          >登录</button>
+
+          <div v-else class="relative" @keydown.esc.stop.prevent="closeUserMenu">
+            <button
+              type="button"
+              class="flex items-center justify-center w-9 h-9 rounded-full border border-surface/70 bg-surface/60 text-sm font-semibold text-primary shadow-sm hover:border-[var(--accent)] hover:text-[var(--accent)]"
+              @click="toggleUserMenu"
+              :aria-expanded="userMenuOpen"
+              aria-label="用户菜单"
+            >{{ userInitial }}</button>
+
+            <div
+              v-if="userMenuOpen"
+              class="absolute right-0 mt-2 w-44 rounded-lg border border-surface bg-surface shadow-lg z-50 overflow-hidden"
+            >
+              <div class="px-3 py-2 text-[11px] text-secondary border-b border-surface/60">已登录</div>
+              <div class="px-3 py-2 text-sm text-primary truncate">{{ auth.userName }}</div>
+              <button
+                type="button"
+                class="w-full text-left px-3 py-2 text-[13px] hover:bg-surface-strong"
+                @click="handleLogoutAndClose"
+              >退出登录</button>
+            </div>
+          </div>
         </div>
       </div>
     </header>
@@ -365,6 +411,7 @@ import CanvasView from "../../canvas/CanvasView.vue";
 import ModeSwitch from "../../components/ModeSwitch.vue";
 import GeometryToolSelector from "../../components/GeometryToolSelector.vue";
 import { useUiStore, UITheme } from "../../stores/ui";
+import { useAuthStore } from "@/stores/auth";
 import { CLEAR_SCENE_KEY, type ClearSceneHandler } from "@/ui/composables/useClearScene";
 import { loadUserPrefs, saveUserPrefs } from "@/storage/userPrefs";
 
@@ -378,7 +425,14 @@ import { useViewStore } from "@/stores/view";
 const ui = useUiStore();
 const geometry = useGeometryStore();
 const viewStore = useViewStore();
+const auth = useAuthStore();
 const selectedId = computed(() => geometry.selectedId);
+const userMenuOpen = ref(false);
+const userInitial = computed(() => {
+  const name = auth.userName?.trim();
+  if (!name) return "U";
+  return name[0]?.toUpperCase?.() ?? "U";
+});
 
 const userPrefs = loadUserPrefs();
 
@@ -389,6 +443,29 @@ function applyTheme(theme: UITheme) {
 
 ui.setTheme(userPrefs.theme);
 applyTheme(userPrefs.theme);
+
+function handleLogin() {
+  userMenuOpen.value = false;
+  auth.login();
+}
+
+function handleLogout() {
+  userMenuOpen.value = false;
+  auth.logout();
+}
+
+function handleLogoutAndClose() {
+  handleLogout();
+  userMenuOpen.value = false;
+}
+
+function toggleUserMenu() {
+  userMenuOpen.value = !userMenuOpen.value;
+}
+
+function closeUserMenu() {
+  userMenuOpen.value = false;
+}
 
 function isTypingNow(): boolean {
   const el = document.activeElement as HTMLElement | null;
@@ -470,6 +547,13 @@ watch(
     saveUserPrefs({ theme: t });
   },
   { immediate: false }
+);
+
+watch(
+  () => auth.loggedIn,
+  (loggedIn) => {
+    if (!loggedIn) userMenuOpen.value = false;
+  }
 );
 
 watch(autoCenterOnCreate, (val) => {
@@ -680,6 +764,9 @@ const createError = ref<string | null>(null);
 onMounted(() => {
   // ✅ 刷新/重开页面：自动恢复 lastOpened 或最新存档
   const res = geometry.loadLastOpenedOrLatest();
+
+  // 默认回到点工具，避免意外停留在组合/多边形模式
+  geometry.setCurrentTool("point");
 
   // 不强制提示，避免打扰；你要排查可以临时打开下面日志
   // console.log("[VG] auto-restore:", res);

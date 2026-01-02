@@ -464,6 +464,10 @@
           </button>
         </div>
 
+        <div v-if="!auth.loggedIn" class="text-[11px] text-amber-300 bg-amber-500/10 border border-amber-500/30 px-2 py-1 rounded">
+          云存储需登录，请先使用右上角的登录入口。
+        </div>
+
         <label class="block">
           <div class="text-[11px] text-slate-400 mb-1">名称</div>
           <input
@@ -483,6 +487,12 @@
           >
             保存
           </button>
+
+          <button
+            class="text-xs px-2 py-1 rounded border border-slate-600 hover:border-sky-500/70 hover:bg-slate-800/60"
+            type="button"
+            @click="onCloudSave"
+          >云保存（需登录）</button>
 
           <button
             class="text-xs px-2 py-1 rounded border border-slate-700 text-slate-300 hover:bg-slate-800/40"
@@ -507,6 +517,12 @@
           >
             导入 JSON
           </button>
+
+          <button
+            class="text-xs px-2 py-1 rounded border border-slate-700 text-slate-300 hover:bg-slate-800/40"
+            type="button"
+            @click="onCloudLoad"
+          >云加载（需登录）</button>
 
           <input
             ref="importInputRef"
@@ -617,6 +633,7 @@
 <script setup lang="ts">
 import { computed, watch, ref, onMounted, reactive, inject } from "vue";
 import { useGeometryStore, templateLabel } from "@/stores/geometry";
+import { useAuthStore } from "@/stores/auth";
 import { computeCompositeProperties } from "@/core/geometry/properties";
 import type { Segment, SegmentStyle, SegmentDrawMode } from "@/core/geometry/types";
 import type { SaveIndexEntryV1 } from "@/storage/types";
@@ -624,6 +641,7 @@ import { CLEAR_SCENE_KEY, type ClearSceneHandler } from "@/ui/composables/useCle
 import { loadUserPrefs, saveUserPrefs } from "@/storage/userPrefs";
 
 const geometry = useGeometryStore();
+const auth = useAuthStore();
 const clearSceneHandler = inject<ClearSceneHandler | null>(CLEAR_SCENE_KEY, null);
 const activeTab = ref<'attr' | 'relations' | 'storage' | 'code'>('attr');
 const codeTabs = [
@@ -1030,6 +1048,29 @@ function onLoad(id: string) {
   saveMsgOk.value = res.ok;
   saveMsg.value = res.ok ? "已加载" : (res.message ?? "加载失败");
   refreshSaves();
+}
+
+function ensureLoginForCloud(): boolean {
+  if (auth.loggedIn) return true;
+  saveMsgOk.value = false;
+  saveMsg.value = "请先登录以使用云存储";
+  return false;
+}
+
+async function onCloudSave() {
+  saveMsg.value = null;
+  if (!ensureLoginForCloud()) return;
+  // TODO: 接入后端云存储 API
+  saveMsgOk.value = true;
+  saveMsg.value = "已触发云保存（待接后端）";
+}
+
+async function onCloudLoad() {
+  saveMsg.value = null;
+  if (!ensureLoginForCloud()) return;
+  // TODO: 接入后端云存储 API
+  saveMsgOk.value = true;
+  saveMsg.value = "已触发云加载（待接后端）";
 }
 
 function onDeleteSave(id: string) {
