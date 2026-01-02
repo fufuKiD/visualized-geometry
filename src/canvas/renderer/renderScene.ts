@@ -4,7 +4,6 @@ import type { ViewState, SelectionState } from "@/canvas/types";
 import { drawPoint } from "./drawPoint";
 import { drawSegment } from "./drawSegment";
 import { drawCircle } from "./drawCircle";
-import { drawRelation } from "./drawRelation";
 import { drawComposite } from "./drawComposite";
 
 export function renderScene(
@@ -36,8 +35,5 @@ export function renderScene(
     drawPoint(ctx, pt, view, selection, { radius: 5, showLabel: true });
   }
 
-  // ✅ 最后绘制 relations，保证标记在最上层
-  for (const rel of Object.values(scene.relations)) {
-    drawRelation(ctx, rel as any, scene, view, selection);
-  }
+  // 关系标记默认不绘制，避免画布拥挤
 }

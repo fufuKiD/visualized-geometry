@@ -51,28 +51,11 @@
           <div class="text-sm font-mono">{{ selectedId }}</div>
         </div>
 
-        <!-- 关系：在属性页也展示基础信息 -->
         <div
-          v-if="kind === 'relation' && relation"
-          class="rounded border border-slate-700 bg-slate-900/40 p-2 space-y-2"
+          v-if="kind === 'relation'"
+          class="rounded border border-slate-700 bg-slate-900/40 p-2 text-sm text-slate-300"
         >
-          <div class="text-sm font-semibold">关系</div>
-          <div class="text-xs text-slate-400">类型</div>
-          <div class="text-sm font-mono">
-            {{ relSymbol(relation?.relationType) }} {{ relName(relation?.relationType) }}
-          </div>
-          <div class="text-xs text-slate-400 mt-2">参与实体</div>
-          <div class="flex flex-wrap gap-2">
-            <button
-              v-for="eid in (relation?.entityIds ?? [])"
-              :key="eid"
-              class="text-xs px-2 py-1 rounded border border-slate-700 hover:bg-slate-800/50"
-              type="button"
-              @click="select(eid)"
-            >
-              {{ primitiveLabel(eid) }}
-            </button>
-          </div>
+          关系详情请切换到「关系」标签查看。
         </div>
 
         <!-- 点 -->
@@ -344,35 +327,7 @@
         </div>
       </div>
 
-      <!-- 相关关系（在属性页也露出精简列表，便于测试/查阅） -->
-      <div class="rounded border border-slate-700 bg-slate-900/40 p-2 space-y-2">
-        <div class="text-sm font-semibold">相关关系</div>
-
-        <div v-if="relatedRelations.length === 0" class="text-sm text-slate-400">
-          无
-        </div>
-
-        <div v-else class="space-y-2">
-          <button
-            v-for="rel in relatedRelations"
-            :key="rel.id"
-            class="w-full text-left rounded border border-slate-700 px-2 py-2 hover:bg-slate-800/40"
-            type="button"
-            @click="select(rel.id)"
-          >
-            <div class="flex items-center justify-between">
-              <div class="text-xs text-slate-400 font-mono">{{ rel.id }}</div>
-              <div class="text-xs text-slate-300 font-mono">
-                {{ relSymbol(rel.relationType) }} {{ relName(rel.relationType) }}
-              </div>
-            </div>
-
-            <div class="text-sm text-slate-200 mt-1">
-              {{ relationEntitiesText(rel) }}
-            </div>
-          </button>
-        </div>
-      </div>
+      <!-- 属性页不再重复展示关系列表，关系请切换「关系」标签 -->
     </div>
 
     <div v-else-if="activeTab === 'relations'" class="space-y-3">

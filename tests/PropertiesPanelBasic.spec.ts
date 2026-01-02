@@ -106,7 +106,7 @@ describe("PropertiesPanel", () => {
     expect(wrapper.text()).toContain("未选中对象");
   });
 
-  it("shows related relations for selected entity and can click to select the relation", async () => {
+  it("shows related relations in 关系 tab and can click to select", async () => {
     const { wrapper, store } = mountPanel();
     store.clearAll();
 
@@ -123,6 +123,10 @@ describe("PropertiesPanel", () => {
       entityIds: [pid],
     } as any;
 
+    await nextTick();
+
+    // 切换到“关系”标签
+    await findButton(wrapper, "关系").trigger("click");
     await nextTick();
 
     expect(wrapper.text()).toContain("相关关系");
