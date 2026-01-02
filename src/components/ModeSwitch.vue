@@ -1,31 +1,21 @@
 <!-- src/components/ModeSwitch.vue -->
 <template>
-  <div
-    class="inline-flex rounded-full border border-slate-700 bg-slate-800/70 p-0.5 text-xs"
-  >
+  <div class="inline-flex rounded-full p-0.5 text-xs mode-switch">
     <button
       type="button"
-      class="px-2 py-1 rounded-full transition"
-      :class="
-        mode === 'basic'
-          ? 'bg-sky-500 text-white shadow border border-sky-500'
-          : 'text-slate-300'
-      "
+      class="px-2 py-1 rounded-full transition mode-pill"
+      :class="mode === 'basic' ? 'is-active' : ''"
       @click="setMode('basic')"
     >
       基础模式
     </button>
     <button
       type="button"
-      class="px-2 py-1 rounded-full transition"
-      :class="
-        mode === 'ai'
-          ? 'bg-sky-500 text-white shadow border border-sky-500'
-          : 'text-slate-300'
-      "
+      class="px-2 py-1 rounded-full transition mode-pill"
+      :class="mode === 'ai' ? 'is-active' : ''"
       @click="setMode('ai')"
     >
-      AI 模式
+      推理模式
     </button>
   </div>
 </template>

@@ -1,5 +1,5 @@
 <template>
-  <div class="relative w-full h-full">
+  <div class="relative w-full h-full canvas-surface">
     <canvas
       ref="canvasRef"
       class="w-full h-full"
@@ -15,17 +15,17 @@
     ></canvas>
 
     <div class="pointer-events-none fixed bottom-3 right-3 flex items-end gap-2 z-20">
-      <div class="pointer-events-auto inline-flex overflow-hidden rounded-md border border-slate-700 bg-slate-900/90 shadow-lg">
+      <div class="pointer-events-auto inline-flex items-center gap-1 p-1 rounded-full mode-switch shadow-lg">
         <button
           type="button"
-          class="px-3 py-2 text-[11px] text-slate-200 hover:bg-slate-800"
-          :class="viewStore.viewMode === 'plain' ? 'bg-slate-800/80 text-slate-50' : ''"
+          class="px-3 py-1.5 rounded-full text-[11px] mode-pill"
+          :class="viewStore.viewMode === 'plain' ? 'is-active' : ''"
           @click="setViewMode('plain')"
         >空白</button>
         <button
           type="button"
-          class="px-3 py-2 text-[11px] text-slate-200 hover:bg-slate-800"
-          :class="viewStore.viewMode === 'grid' ? 'bg-slate-800/80 text-slate-50' : ''"
+          class="px-3 py-1.5 rounded-full text-[11px] mode-pill"
+          :class="viewStore.viewMode === 'grid' ? 'is-active' : ''"
           @click="setViewMode('grid')"
         >坐标系</button>
       </div>
@@ -86,6 +86,11 @@ let compositePreviewScreen: Vec2 | null = null;
 let segmentPreviewScreen: Vec2 | null = null;
 let circlePreviewScreen: Vec2 | null = null;
 
+// 点拖拽时的吸附预览
+let snapPreviewScreen: Vec2 | null = null;
+let snapPreviewKind: "segment" | "circle" | null = null;
+let snapPreviewId: string | null = null;
+
 // 拖拽候选点（任意工具，只要点击了点并略微拖动就开始移动）
 let pendingDragCandidateId: string | null = null;
 let dragStartScreen: Vec2 | null = null;
@@ -93,6 +98,7 @@ let isDraggingPoint = false;
 
 const POINT_REUSE_TOLERANCE_PX = 14;
 const DRAG_THRESHOLD_PX = 6;
+const SNAP_TOLERANCE_PX = 10;
 
 /** Space + 拖拽平移 */
 let spaceDown = false;
@@ -179,10 +185,12 @@ function applyResizeAnchorIfNeeded(canvas: HTMLCanvasElement) {
 
 function renderAll() {
   if (!ctx) return;
-  renderScene(ctx, geometryStore.scene, viewState, selectionState, { showGrid: isGridView.value });
+  const theme = document.documentElement.getAttribute("data-theme") as 'dark' | 'light' | 'green' | null;
+  renderScene(ctx, geometryStore.scene, viewState, selectionState, { showGrid: isGridView.value, theme: theme ?? 'dark' });
   drawCompositePreview();
   drawSegmentPreview();
   drawCirclePreview();
+  drawSnapPreview();
 }
 
 function setViewMode(mode: "plain" | "grid") {
@@ -266,6 +274,22 @@ function drawCirclePreview() {
   ctx.restore();
 }
 
+function drawSnapPreview() {
+  if (!ctx) return;
+  if (!snapPreviewScreen || !snapPreviewKind) return;
+
+  ctx.save();
+  ctx.fillStyle = snapPreviewKind === "segment" ? "rgba(74,222,128,0.9)" : "rgba(129,140,248,0.9)";
+  ctx.strokeStyle = ctx.fillStyle;
+  ctx.lineWidth = 2;
+  const r = 6;
+  ctx.beginPath();
+  ctx.arc(snapPreviewScreen.x, snapPreviewScreen.y, r, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+  ctx.restore();
+}
+
 function focusElementById(id: string) {
   selectionState.selectedIds.clear();
   selectionState.selectedIds.add(id);
@@ -299,6 +323,12 @@ function clearCirclePreview() {
   circlePreviewScreen = null;
 }
 
+function clearSnapPreview() {
+  snapPreviewScreen = null;
+  snapPreviewKind = null;
+  snapPreviewId = null;
+}
+
 function findNearestPointWithin(screenPos: Vec2, tolerancePx: number): string | null {
   let bestId: string | null = null;
   let bestDist = tolerancePx;
@@ -316,6 +346,58 @@ function findNearestPointWithin(screenPos: Vec2, tolerancePx: number): string | 
   }
 
   return bestId;
+}
+
+function projectToSegmentWorld(p: Vec2, a: Vec2, b: Vec2) {
+  const abx = b.x - a.x;
+  const aby = b.y - a.y;
+  const abLen2 = abx * abx + aby * aby;
+  if (abLen2 === 0) return { point: a, t: 0 };
+  let t = ((p.x - a.x) * abx + (p.y - a.y) * aby) / abLen2;
+  t = Math.max(0, Math.min(1, t));
+  return { point: { x: a.x + t * abx, y: a.y + t * aby }, t };
+}
+
+function findSnapTarget(screenPos: Vec2) {
+  const worldPos = screenToWorld(viewState, screenPos);
+  let best: { kind: "segment" | "circle"; id: string; world: Vec2; screen: Vec2; dist: number } | null = null;
+
+  // 线段吸附
+  for (const seg of Object.values(geometryStore.scene.segments)) {
+    const p1 = geometryStore.scene.points[seg.startPointId];
+    const p2 = geometryStore.scene.points[seg.endPointId];
+    if (!p1 || !p2) continue;
+    const proj = projectToSegmentWorld(worldPos, p1, p2);
+    const projScreen = worldToScreen(viewState, proj.point);
+    const distScreen = Math.hypot(projScreen.x - screenPos.x, projScreen.y - screenPos.y);
+    if (distScreen <= SNAP_TOLERANCE_PX) {
+      if (!best || distScreen < best.dist) {
+        best = { kind: "segment", id: seg.id, world: proj.point, screen: projScreen, dist: distScreen };
+      }
+    }
+  }
+
+  // 圆吸附
+  for (const circle of Object.values(geometryStore.scene.circles)) {
+    const center = geometryStore.scene.points[circle.centerPointId];
+    if (!center) continue;
+    const dx = worldPos.x - center.x;
+    const dy = worldPos.y - center.y;
+    const len = Math.hypot(dx, dy);
+    if (len === 0) continue;
+    const nx = dx / len;
+    const ny = dy / len;
+    const snapWorld = { x: center.x + nx * circle.radius, y: center.y + ny * circle.radius };
+    const snapScreen = worldToScreen(viewState, snapWorld);
+    const distScreen = Math.hypot(snapScreen.x - screenPos.x, snapScreen.y - screenPos.y);
+    if (distScreen <= SNAP_TOLERANCE_PX) {
+      if (!best || distScreen < best.dist) {
+        best = { kind: "circle", id: circle.id, world: snapWorld, screen: snapScreen, dist: distScreen };
+      }
+    }
+  }
+
+  return best;
 }
 
 function resolveOrCreatePointId(evt: PointerEvent, screenPos: Vec2, options: { allowCreate?: boolean } = {}) {
@@ -727,8 +809,16 @@ function onPointerMove(evt: PointerEvent) {
   }
 
   if (isDraggingPoint && draggingPointId) {
-    const worldPos = screenToWorld(viewState, screenPos);
+    const snap = findSnapTarget(screenPos);
+    const worldPos = snap ? snap.world : screenToWorld(viewState, screenPos);
     geometryStore.updatePointPosition(draggingPointId, worldPos.x, worldPos.y);
+    if (snap) {
+      snapPreviewScreen = snap.screen;
+      snapPreviewKind = snap.kind;
+      snapPreviewId = snap.id;
+    } else {
+      clearSnapPreview();
+    }
     renderAll();
     return;
   }
@@ -736,6 +826,9 @@ function onPointerMove(evt: PointerEvent) {
   // 悬停
   const hit = hitTestScene(geometryStore.scene, viewState, screenPos);
   selectionState.hoveredId = hit ? hit.id : undefined;
+  if (!isDraggingPoint) {
+    clearSnapPreview();
+  }
 
   const tool = geometryStore.currentTool;
   if (tool === "composite" && pendingCompositePoints.length > 0) {
@@ -774,6 +867,7 @@ function onPointerUp(evt: PointerEvent) {
 
   clearDragState();
   clearCompositePreview();
+  clearSnapPreview();
 }
 
 function onPointerCancel(evt: PointerEvent) {
@@ -786,6 +880,7 @@ function onPointerCancel(evt: PointerEvent) {
   }
   clearDragState();
   clearCompositePreview();
+  clearSnapPreview();
 }
 
 // 也可以绑在 canvas 的 lostpointercapture 上调用同样逻辑

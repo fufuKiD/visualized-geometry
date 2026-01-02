@@ -10,7 +10,9 @@ function niceStep(rawWorld: number): number {
   return 10 * pow;
 }
 
-export function drawGrid(ctx: CanvasRenderingContext2D, view: ViewState) {
+type GridTheme = 'dark' | 'light' | 'green' | undefined;
+
+export function drawGrid(ctx: CanvasRenderingContext2D, view: ViewState, theme: GridTheme = 'dark') {
   const { width, height } = view.viewport;
 
   // 目标屏幕间距 ~ 80 像素
@@ -40,8 +42,24 @@ export function drawGrid(ctx: CanvasRenderingContext2D, view: ViewState) {
   ctx.font = `${fontPx}px monospace`;
   ctx.textBaseline = "top";
 
+  const gridColor = theme === 'dark'
+    ? "rgba(148,163,184,0.25)"
+    : theme === 'green'
+      ? "rgba(59,87,72,0.25)"
+      : "rgba(100,116,139,0.25)";
+  const axisColor = theme === 'dark'
+    ? "rgba(59,130,246,0.8)"
+    : theme === 'green'
+      ? "rgba(74,124,89,0.9)"
+      : "rgba(37,99,235,0.85)";
+  const labelColor = theme === 'dark'
+    ? "rgba(59,130,246,0.9)"
+    : theme === 'green'
+      ? "rgba(55,94,72,0.9)"
+      : "rgba(51,65,85,0.95)";
+
   // 次级网格线
-  ctx.strokeStyle = "rgba(148,163,184,0.25)";
+  ctx.strokeStyle = gridColor;
   for (let x = startX; x <= endX; x += stepWorld) {
     const sp = worldToScreen(view, { x, y: 0 });
     ctx.beginPath();
@@ -58,7 +76,7 @@ export function drawGrid(ctx: CanvasRenderingContext2D, view: ViewState) {
   }
 
   // 坐标轴：x=0, y=0
-  ctx.strokeStyle = "rgba(59,130,246,0.8)";
+  ctx.strokeStyle = axisColor;
   ctx.lineWidth = 1.5;
   const yAxis = worldToScreen(view, { x: 0, y: 0 });
   ctx.beginPath();
@@ -71,7 +89,7 @@ export function drawGrid(ctx: CanvasRenderingContext2D, view: ViewState) {
   ctx.stroke();
 
   // 轴刻度文字（只在屏幕范围内绘制）
-  ctx.fillStyle = "rgba(59,130,246,0.9)";
+  ctx.fillStyle = labelColor;
   const labelStep = stepWorld;
   for (let x = startX; x <= endX; x += labelStep) {
     const sp = worldToScreen(view, { x, y: 0 });

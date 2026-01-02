@@ -9,6 +9,7 @@ import { drawGrid } from "./drawGrid";
 
 type RenderOptions = {
   showGrid?: boolean;
+  theme?: 'dark' | 'light' | 'green';
 };
 
 export function renderScene(
@@ -21,12 +22,17 @@ export function renderScene(
   ctx.clearRect(0, 0, view.viewport.width, view.viewport.height);
 
   ctx.save();
-  ctx.fillStyle = "#ffffff";
+  const bg = opts.theme === 'dark'
+    ? '#e9edf5'
+    : opts.theme === 'green'
+      ? '#e8f1e8'
+      : '#ffffff';
+  ctx.fillStyle = bg;
   ctx.fillRect(0, 0, view.viewport.width, view.viewport.height);
   ctx.restore();
 
   if (opts.showGrid) {
-    drawGrid(ctx, view);
+    drawGrid(ctx, view, opts.theme);
   }
 
   for (const cmp of Object.values(scene.composites)) {

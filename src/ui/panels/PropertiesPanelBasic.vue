@@ -1,5 +1,5 @@
 <template>
-  <div class="h-full p-3 text-slate-200">
+  <div class="h-full p-3 text-slate-200 prop-panel">
     <div class="flex items-center justify-between mb-3">
       <div class="text-sm font-semibold">{{ tabTitle }}</div>
       <button
@@ -12,29 +12,29 @@
       </button>
     </div>
 
-    <div class="flex items-center gap-2 mb-2 text-[12px]">
+    <div class="grid grid-cols-4 gap-0.5 mb-3 text-[12px] mode-switch p-1 rounded-full">
       <button
         type="button"
-        class="px-2 py-1 rounded border border-slate-700 hover:bg-slate-800/60"
-        :class="activeTab === 'attr' ? 'bg-slate-800/80 text-slate-50' : 'text-slate-300'"
+        class="px-2.5 py-1 rounded-full mode-pill w-full text-center whitespace-nowrap"
+        :class="activeTab === 'attr' ? 'is-active' : ''"
         @click="activeTab = 'attr'"
       >属性</button>
       <button
         type="button"
-        class="px-2 py-1 rounded border border-slate-700 hover:bg-slate-800/60"
-        :class="activeTab === 'relations' ? 'bg-slate-800/80 text-slate-50' : 'text-slate-300'"
+        class="px-2.5 py-1 rounded-full mode-pill w-full text-center whitespace-nowrap"
+        :class="activeTab === 'relations' ? 'is-active' : ''"
         @click="activeTab = 'relations'"
       >关系</button>
       <button
         type="button"
-        class="px-2 py-1 rounded border border-slate-700 hover:bg-slate-800/60"
-        :class="activeTab === 'storage' ? 'bg-slate-800/80 text-slate-50' : 'text-slate-300'"
+        class="px-2.5 py-1 rounded-full mode-pill w-full text-center whitespace-nowrap"
+        :class="activeTab === 'storage' ? 'is-active' : ''"
         @click="activeTab = 'storage'"
       >存储</button>
       <button
         type="button"
-        class="px-2 py-1 rounded border border-slate-700 hover:bg-slate-800/60"
-        :class="activeTab === 'code' ? 'bg-slate-800/80 text-slate-50' : 'text-slate-300'"
+        class="px-2.5 py-1 rounded-full mode-pill w-full text-center whitespace-nowrap"
+        :class="activeTab === 'code' ? 'is-active' : ''"
         @click="activeTab = 'code'"
       >场景代码</button>
     </div>
@@ -1086,3 +1086,33 @@ function relationEntitiesText(rel: { entityIds: string[] }) {
   return (rel.entityIds ?? []).map(primitiveLabel).join(" , ");
 }
 </script>
+
+<style scoped>
+.prop-panel button {
+  outline: 2px solid transparent;
+  outline-offset: 2px;
+  transition: outline-color 0.15s ease, transform 0.1s ease;
+}
+.prop-panel button:focus-visible {
+  outline-color: var(--accent);
+}
+.prop-panel button:active {
+  transform: translateY(1px);
+}
+
+/* creation-panel style for all property buttons except the tab pills */
+.prop-panel button:not(.mode-pill) {
+  border: 1px solid var(--border);
+  background-color: var(--btn-bg);
+  color: var(--text-primary);
+  transition: outline-color 0.15s ease, transform 0.1s ease, border-color 0.15s ease, background-color 0.15s ease;
+}
+.prop-panel button:not(.mode-pill):hover {
+  border-color: var(--accent);
+  background-color: var(--btn-hover);
+}
+.prop-panel button:not(.mode-pill):disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+</style>

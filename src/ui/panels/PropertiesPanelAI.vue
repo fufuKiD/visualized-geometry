@@ -1,8 +1,8 @@
 <template>
-  <div class="h-full p-3 text-slate-200 space-y-3">
+  <div class="h-full p-3 text-primary space-y-3">
     <!-- Header -->
     <div class="flex items-center justify-between">
-      <div class="text-sm font-semibold">AI 推理</div>
+      <div class="text-sm font-semibold">推理面板</div>
 
       <div class="flex items-center gap-2">
         <button class="btn-secondary" :disabled="reasoningLoading" @click="clearResult">
@@ -18,8 +18,8 @@
       ⚠️ 结果由模型生成，需人工确认。
     </div>
 
-    <div class="rounded border border-slate-700 bg-slate-900/60 p-2 text-xs flex flex-wrap gap-3 items-center">
-      <span class="text-slate-300">当前模式：</span>
+    <div class="rounded border border-surface bg-surface p-2 text-xs flex flex-wrap gap-3 items-center">
+      <span class="text-secondary">当前模式：</span>
       <span
         class="px-2 py-1 rounded bg-emerald-900/60 border border-emerald-700 text-emerald-100"
         v-if="runtimeInfo.mode === 'api-only'"
@@ -39,18 +39,18 @@
         仅本地 mock
       </span>
 
-      <span class="text-slate-400" v-if="runtimeInfo.endpoint">
+      <span class="text-secondary" v-if="runtimeInfo.endpoint">
         目标：{{ runtimeInfo.endpoint }}
       </span>
 
-      <span class="text-slate-500" v-if="aiMeta.durationMs !== null">
+      <span class="text-secondary" v-if="aiMeta.durationMs !== null">
         最近一次耗时：{{ aiMeta.durationMs }} ms
       </span>
     </div>
 
-    <div class="rounded border border-slate-700 bg-slate-900/60 p-3 text-xs space-y-2">
+    <div class="rounded border border-surface bg-surface p-3 text-xs space-y-2">
       <div class="flex items-center justify-between">
-        <div class="text-slate-300 font-semibold">运行参数（当前会话）</div>
+        <div class="text-secondary font-semibold">运行参数（当前会话）</div>
         <button class="btn-secondary" @click="resetToDefaults">恢复默认</button>
       </div>
 
@@ -65,23 +65,23 @@
           type="number"
           min="1"
           step="1"
-          class="w-20 rounded border border-slate-700 bg-slate-950/60 px-2 py-1 text-slate-200"
+          class="w-20 rounded border border-surface bg-surface px-2 py-1 text-primary"
           :value="aiOptions.maxRetry"
           @input="updateRetry(Number(($event.target as HTMLInputElement).value))"
         />
       </div>
-      <div class="text-slate-500 space-y-1">
+      <div class="text-secondary space-y-1">
         <div>上述配置会保存在浏览器 localStorage（刷新后仍生效）。</div>
         <div>默认值：允许回退 {{ aiOptionsDefaults.allowMockFallback ? "开" : "关" }}，最大重试 {{ aiOptionsDefaults.maxRetry }} 次</div>
       </div>
     </div>
 
     <!-- Question -->
-    <div class="rounded border border-slate-700 bg-slate-900/40 p-2 text-sm space-y-2">
-      <div class="text-xs text-slate-400">问题（可选）</div>
+    <div class="rounded border border-surface bg-surface p-2 text-sm space-y-2">
+      <div class="text-xs text-secondary">问题（可选）</div>
       <input
         v-model="question"
-        class="w-full rounded border border-slate-700 bg-slate-950/40 px-2 py-1 text-xs text-slate-200 outline-none focus:border-slate-500"
+        class="w-full rounded border border-surface bg-surface px-2 py-1 text-xs text-primary outline-none focus:border-[var(--accent)] focus:ring-1 focus:ring-[var(--accent)]"
         placeholder="例如：哪些线段可能等长？/ 这图有什么确定关系？"
       />
       <div class="flex flex-wrap gap-2 text-xs">
@@ -93,10 +93,10 @@
     </div>
 
     <!-- 上下文 -->
-    <div class="rounded border border-slate-700 bg-slate-900/40 p-2 text-sm">
-      <div class="text-xs text-slate-400 mb-1">当前上下文</div>
+    <div class="rounded border border-surface bg-surface p-2 text-sm">
+      <div class="text-xs text-secondary mb-1">当前上下文</div>
       <div v-if="selectedId" class="font-mono">选中对象：{{ selectedId }}</div>
-      <div v-else class="text-slate-400">未选中对象（仍可对整个场景推理）</div>
+      <div v-else class="text-secondary">未选中对象（仍可对整个场景推理）</div>
     </div>
 
     <!-- 错误 -->
@@ -105,15 +105,15 @@
     </div>
 
     <!-- 尚未推理 -->
-    <div v-if="!aiResult && !reasoningLoading" class="text-sm text-slate-400">
+    <div v-if="!aiResult && !reasoningLoading" class="text-sm text-secondary">
       点击「运行推理」以生成 AI 推理结果
     </div>
 
     <!-- 推理结果 -->
     <div v-else-if="aiResult" class="space-y-3 text-sm">
       <!-- 推理步骤 -->
-      <div class="rounded border border-slate-700 bg-slate-900/40 p-2">
-        <div class="text-xs text-slate-400 mb-1">推理步骤</div>
+      <div class="rounded border border-surface bg-surface p-2">
+        <div class="text-xs text-secondary mb-1">推理步骤</div>
         <ul class="list-disc ml-4 space-y-1">
           <li v-for="(s, i) in aiResult.steps" :key="i">
             {{ s }}
@@ -124,9 +124,9 @@
       <!-- Properties（原来 expressions 的替代） -->
       <div
         v-if="aiResult.properties && aiResult.properties.length > 0"
-        class="rounded border border-slate-700 bg-slate-900/40 p-2"
+        class="rounded border border-surface bg-surface p-2"
       >
-        <div class="text-xs text-slate-400 mb-1">形式化表达 / 性质</div>
+        <div class="text-xs text-secondary mb-1">形式化表达 / 性质</div>
         <ul class="list-disc ml-4 font-mono space-y-1">
           <li v-for="(p, i) in aiResult.properties" :key="i">
             {{ p.key }} = {{ p.expr }}
@@ -146,12 +146,12 @@
       </div>
 
       <!-- 新关系（FR8.4） -->
-      <div class="rounded border border-slate-700 bg-slate-900/40 p-2">
-        <div class="text-xs text-slate-400 mb-2">AI 建议的新关系（需人工确认）</div>
+      <div class="rounded border border-surface bg-surface p-2">
+        <div class="text-xs text-secondary mb-2">AI 建议的新关系（需人工确认）</div>
 
         <div
           v-if="aiResult.newRelations.length === 0"
-          class="text-xs text-slate-500"
+          class="text-xs text-secondary"
         >
           无可应用的新关系
         </div>
@@ -285,9 +285,35 @@ function appendSampleScene() {
 
 <style scoped>
 .btn {
-  @apply text-xs px-2 py-1 rounded border border-slate-600 hover:bg-slate-800/60 disabled:opacity-50;
+  @apply text-xs px-2 py-1 rounded border;
+  border-color: var(--accent);
+  background-color: var(--accent);
+  color: #ffffff;
+  transition: background-color 0.15s ease, border-color 0.15s ease, transform 0.1s ease;
+}
+.btn:hover {
+  border-color: var(--accent-strong);
+  background-color: var(--accent-strong);
+}
+.btn:active { transform: translateY(1px); }
+.btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 .btn-secondary {
-  @apply text-xs px-2 py-1 rounded border border-slate-700 text-slate-300 hover:bg-slate-800/40 disabled:opacity-50;
+  @apply text-xs px-2 py-1 rounded border;
+  border-color: var(--border);
+  background-color: var(--btn-bg);
+  color: var(--text-primary);
+  transition: border-color 0.15s ease, background-color 0.15s ease, transform 0.1s ease;
+}
+.btn-secondary:hover {
+  border-color: var(--accent);
+  background-color: var(--btn-hover);
+}
+.btn-secondary:active { transform: translateY(1px); }
+.btn-secondary:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 </style>

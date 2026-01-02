@@ -1,70 +1,77 @@
 <template>
-  <div class="min-h-screen flex flex-col bg-slate-900 text-slate-100">
+  <div class="min-h-screen flex flex-col bg-app text-primary">
     <!-- 顶部栏：标题 + 模式切换 -->
     <header
-      class="h-12 flex items-center justify-between px-4 border-b border-slate-800 bg-slate-900/80 backdrop-blur"
+      class="h-12 flex items-center justify-between px-4 border-b border-surface bg-app backdrop-blur"
     >
-      <div class="flex items-center gap-2">
-        <span class="font-semibold tracking-tight">Visualized Geometry</span>
-        <span class="text-[10px] text-slate-500 hidden sm:inline">v2</span>
-      </div>
-
       <div class="flex items-center gap-2">
         <!-- 模式切换（basic / ai），内部已连到 ui store -->
         <ModeSwitch />
 
-        <button
-          type="button"
-          class="inline-flex items-center rounded-md border border-slate-700/70 px-2 py-1 text-[11px] text-slate-200 bg-slate-800/80 hover:border-indigo-300 hover:bg-slate-800"
-          title="清空当前场景（不可撤销）"
-          @click="onClearScene"
-        >新建空白</button>
+        <!-- 主题切换 -->
+        <select
+          class="btn-ghost appearance-none pr-6 pl-2"
+          :value="ui.theme"
+          @change="onThemeSelect"
+        >
+          <option value="dark">暗色</option>
+          <option value="light">明亮</option>
+          <option value="green">护眼绿</option>
+        </select>
 
         <!-- 桌面：左创建开关 -->
         <button
           type="button"
-          class="hidden sm:inline-flex items-center rounded-md border border-slate-700/70 px-2 py-1 text-[11px] text-slate-200 bg-slate-800/80"
+          class="hidden sm:inline-flex btn-ghost"
           @click="leftOpen = !leftOpen"
         >
           <span class="mr-1">创建</span>
-          <span class="text-slate-400">{{ leftOpen ? "收起" : "展开" }}</span>
+          <span class="text-secondary">{{ leftOpen ? "收起" : "展开" }}</span>
         </button>
 
         <!-- 桌面：右面板开关，文案随模式变化 -->
         <button
           type="button"
-          class="hidden sm:inline-flex items-center rounded-md border border-slate-700/70 px-2 py-1 text-[11px] text-slate-200 bg-slate-800/80"
+          class="hidden sm:inline-flex btn-ghost"
           @click="toggleRight()"
         >
-          <span class="mr-1">{{ ui.mode === 'ai' ? 'AI 面板' : '属性面板' }}</span>
-          <span class="text-slate-400">{{ rightOpen ? '收起' : '展开' }}</span>
+          <span class="mr-1">{{ ui.mode === 'ai' ? '推理面板' : '属性面板' }}</span>
+          <span class="text-secondary">{{ rightOpen ? '收起' : '展开' }}</span>
         </button>
 
         <!-- 小屏：右侧抽屉开关（随模式变文案） -->
         <button
           type="button"
-          class="sm:hidden inline-flex items-center rounded-md border border-slate-700/70 px-2 py-1 text-[11px] text-slate-200 bg-slate-800/80"
+          class="sm:hidden inline-flex btn-ghost"
           @click="toggleRight()"
         >
-          <span class="mr-1">{{ ui.mode === 'ai' ? 'AI 面板' : '属性面板' }}</span>
-          <span v-if="rightOpen" class="text-slate-400">收起</span>
-          <span v-else class="text-slate-400">展开</span>
+          <span class="mr-1">{{ ui.mode === 'ai' ? '推理面板' : '属性面板' }}</span>
+          <span v-if="rightOpen" class="text-secondary">收起</span>
+          <span v-else class="text-secondary">展开</span>
         </button>
+      </div>
 
-        <!-- 当前工具指示 -->
-        <div class="inline-flex items-center gap-1 px-2 py-1 rounded border border-slate-700/70 bg-slate-800/60 text-[11px] text-slate-200">
-          <span class="text-slate-400">当前工具</span>
-          <span class="font-semibold">{{ currentToolLabel }}</span>
+      <div class="flex items-center gap-3">
+        <!-- 状态信息：纯文本，不再是按钮视觉 -->
+        <div class="hidden sm:flex items-center gap-2 text-[11px] text-secondary">
+          <span class="text-secondary">当前工具</span>
+          <span class="font-semibold text-primary">{{ currentToolLabel }}</span>
+          <span class="text-secondary">/</span>
+          <span class="text-secondary">选中</span>
+          <span class="font-semibold text-primary">{{ selectedLabel }}</span>
         </div>
 
-        <!-- 选中态指示 + 快速删除 -->
-        <div class="hidden sm:flex items-center gap-2 ml-2 text-[11px] text-slate-300">
-          <span class="px-2 py-1 rounded border border-slate-700/70 bg-slate-800/60">
-            选中：{{ selectedLabel }}
-          </span>
+        <!-- 清理类操作：新建空白 + 删除并排 -->
+        <div class="flex items-center gap-2">
           <button
             type="button"
-            class="px-2 py-1 rounded border border-rose-600/70 text-rose-100 bg-rose-700/70 hover:bg-rose-700 disabled:opacity-40 disabled:cursor-not-allowed"
+            class="btn-ghost"
+            title="清空当前场景（不可撤销）"
+            @click="onClearScene"
+          >新建空白</button>
+          <button
+            type="button"
+            class="btn-danger"
             :disabled="!selectedId"
             @click="onDeleteSelected"
           >删除</button>
@@ -73,7 +80,7 @@
     </header>
 
     <!-- 主体：Canvas 全宽，左右侧栏为覆盖式，不挤压画布 -->
-    <main class="relative flex-1 min-h-0 bg-slate-900">
+    <main class="relative flex-1 min-h-0 bg-app">
       <CanvasView class="w-full h-full" />
 
       <!-- 左侧浮层（桌面） -->
@@ -280,7 +287,7 @@
           class="hidden md:flex flex-col absolute inset-y-0 right-0 w-80 max-w-xs border-l border-slate-800 bg-slate-900/95 shadow-xl z-40"
         >
           <header class="px-3 py-2 border-b border-slate-800 flex items-center justify-between">
-            <span class="font-semibold text-xs tracking-wide uppercase text-slate-300">{{ ui.mode === "basic" ? "属性面板" : "AI 面板" }}</span>
+            <span class="font-semibold text-xs tracking-wide uppercase text-slate-300">{{ ui.mode === "basic" ? "属性面板" : "推理面板" }}</span>
             <button type="button" class="text-[11px] text-slate-400 hover:text-slate-200" @click="toggleRight()">收起</button>
           </header>
           <div class="flex-1 overflow-y-auto">
@@ -331,7 +338,7 @@
         <aside v-if="rightOpen" class="sm:hidden fixed inset-y-0 right-0 w-72 max-w-full bg-slate-900 border-l border-slate-800 z-40">
           <div class="flex flex-col h-full w-full">
             <header class="px-3 py-2 border-b border-slate-800 flex items-center justify-between">
-              <span class="font-semibold text-xs tracking-wide uppercase text-slate-300">{{ ui.mode === "basic" ? "属性面板" : "AI 面板" }}</span>
+              <span class="font-semibold text-xs tracking-wide uppercase text-slate-300">{{ ui.mode === "basic" ? "属性面板" : "推理面板" }}</span>
               <button type="button" class="text-[11px] text-slate-400 hover:text-slate-200" @click="toggleRight()">收起</button>
             </header>
             <div class="flex-1 overflow-y-auto">
@@ -352,7 +359,7 @@ import { parseExpression, ExpressionError } from "@/core/expression/expression";
 import CanvasView from "../../canvas/CanvasView.vue";
 import ModeSwitch from "../../components/ModeSwitch.vue";
 import GeometryToolSelector from "../../components/GeometryToolSelector.vue";
-import { useUiStore } from "../../stores/ui";
+import { useUiStore, UITheme } from "../../stores/ui";
 
 import PropertiesPanelBasic from "../panels/PropertiesPanelBasic.vue";
 import PropertiesPanelAI from "../panels/PropertiesPanelAI.vue";
@@ -367,6 +374,11 @@ const viewStore = useViewStore();
 const selectedId = computed(() => geometry.selectedId);
 
 const PREFS_KEY = "vg:ui:prefs:v1";
+
+function applyTheme(theme: UITheme) {
+  document.documentElement.setAttribute("data-theme", theme);
+  document.body.setAttribute("data-theme", theme);
+}
 
 function isTypingNow(): boolean {
   const el = document.activeElement as HTMLElement | null;
@@ -383,6 +395,10 @@ function readPreferences() {
     if (typeof parsed.autoCenterOnCreate === "boolean") {
       autoCenterOnCreate.value = parsed.autoCenterOnCreate;
     }
+    if (parsed.theme === "dark" || parsed.theme === "light" || parsed.theme === "green") {
+      ui.setTheme(parsed.theme);
+      applyTheme(parsed.theme);
+    }
   } catch {
     // ignore
   }
@@ -390,23 +406,37 @@ function readPreferences() {
 
 function persistPreferences() {
   try {
-    const payload = { autoCenterOnCreate: autoCenterOnCreate.value };
+    const payload = { autoCenterOnCreate: autoCenterOnCreate.value, theme: ui.theme };
     localStorage.setItem(PREFS_KEY, JSON.stringify(payload));
   } catch {
     // ignore
   }
 }
 
-const buttonBase = "inline-flex items-center justify-center rounded border border-slate-700 bg-slate-900/40 px-3 py-1 text-[11px] font-semibold text-slate-200 hover:border-indigo-300 hover:bg-slate-800/70 transition-colors";
+const buttonBase = "btn-ghost px-3 py-1 font-semibold";
 const primaryButton = `${buttonBase}`;
 const creationToggleBase = `${buttonBase}`;
-const creationToggleActive = "border-indigo-300/80 text-indigo-50 bg-slate-900/80 shadow-[0_0_0_1px_rgba(129,140,248,0.4)]";
+const creationToggleActive = "border-[var(--accent)] text-primary bg-[var(--bg-surface-strong)] shadow-[0_0_0_1px_var(--accent-soft)]";
 
 const leftOpen = ref(false);
 const autoCenterOnCreate = ref(false);
 const rightOpen = computed(() => (ui.mode === "basic" ? ui.isRightPanelOpen : ui.isAiPanelOpen));
 
+watch(
+  () => ui.theme,
+  (t) => {
+    applyTheme(t);
+    persistPreferences();
+  },
+  { immediate: true }
+);
+
 watch(autoCenterOnCreate, () => persistPreferences());
+
+function onThemeSelect(event: Event) {
+  const value = (event.target as HTMLSelectElement).value as UITheme;
+  ui.setTheme(value);
+}
 
 type TemplateKey =
   | "right_triangle"

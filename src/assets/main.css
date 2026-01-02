@@ -7,9 +7,262 @@
     height: 100%;
   }
 
+  :root {
+    --bg-app: #0b1220;
+    --bg-surface: #0f172a;
+    --bg-surface-strong: #111827;
+    --border: #1f2937;
+    --text-primary: #e2e8f0;
+    --text-secondary: #94a3b8;
+    --accent: #38bdf8;
+    --accent-strong: #7dd3fc;
+    --accent-soft: rgba(125, 211, 252, 0.35);
+    --btn-bg: #0f172a;
+    --btn-hover: #0b1220;
+    --btn-active: #0f172a;
+    --pill-bg: #0f172a;
+    --danger-bg: #be123c;
+    --danger-border: #fda4af;
+    --danger-hover: #e11d48;
+    --danger-text: #fff1f2;
+  }
+
+  :root[data-theme='light'] {
+    --bg-app: #f8fafc;
+    --bg-surface: #ffffff;
+    --bg-surface-strong: #eef2f7;
+    --border: #d5dde8;
+    --text-primary: #0f172a;
+    --text-secondary: #475569;
+    --accent: #2563eb;
+    --accent-strong: #1d4ed8;
+    --accent-soft: rgba(37, 99, 235, 0.18);
+    --btn-bg: #f1f5f9;
+    --btn-hover: #e2e8f0;
+    --btn-active: #e2e8f0;
+    --pill-bg: #f1f5f9;
+    --danger-bg: #b91c1c;
+    --danger-border: #fca5a5;
+    --danger-hover: #dc2626;
+    --danger-text: #fff1f2;
+  }
+
+  :root[data-theme='green'] {
+    --bg-app: #d8e0d8;
+    --bg-surface: #cfd9cf;
+    --bg-surface-strong: #c3cec3;
+    --border: #aab9aa;
+    --text-primary: #1f2d26;
+    --text-secondary: #4f5e55;
+    --accent: #5a9b7a;
+    --accent-strong: #4b8468;
+    --accent-soft: rgba(90, 155, 122, 0.2);
+    --btn-bg: #d8e2d8;
+    --btn-hover: #cdd8cd;
+    --btn-active: #cdd8cd;
+    --pill-bg: #d8e2d8;
+    --danger-bg: #f87171;
+    --danger-border: #fecdd3;
+    --danger-hover: #ef4444;
+    --danger-text: #fff1f2;
+  }
+
   body {
     margin: 0;
-    /* 让整个页面底色跟你的深色主题一致，白边自然消失 */
-    @apply bg-slate-950 text-slate-100;
+    background-color: var(--bg-app);
+    color: var(--text-primary);
+    transition: background-color 0.25s ease, color 0.25s ease;
   }
+
+  /* 画布容器（背景随主题），供 canvas 覆盖区域的占位容器使用 */
+  .canvas-surface {
+    background-color: var(--bg-surface);
+  }
+}
+
+@layer components {
+  .bg-app { background-color: var(--bg-app); }
+  .bg-surface { background-color: var(--bg-surface); }
+  .bg-surface-strong { background-color: var(--bg-surface-strong); }
+  .border-surface { border-color: var(--border); }
+  .text-primary { color: var(--text-primary); }
+  .text-secondary { color: var(--text-secondary); }
+
+  .pill-muted {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    padding: 0.25rem 0.5rem;
+    background-color: var(--pill-bg);
+    border: 1px solid var(--border);
+    color: var(--text-secondary);
+    border-radius: 9999px;
+    font-size: 11px;
+  }
+
+  .btn-ghost {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    border: 1px solid var(--border);
+    background-color: var(--btn-bg);
+    color: var(--text-primary);
+    padding: 0.25rem 0.5rem;
+    border-radius: 0.375rem;
+    font-size: 11px;
+    line-height: 1.25;
+    transition: border-color 0.15s ease, background-color 0.15s ease, transform 0.1s ease;
+  }
+  .btn-ghost:hover {
+    border-color: var(--accent);
+    background-color: var(--btn-hover);
+  }
+  .btn-ghost:active { transform: translateY(1px); }
+
+  .btn-danger {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    border: 1px solid var(--danger-border);
+    background-color: var(--danger-bg);
+    color: var(--danger-text);
+    padding: 0.25rem 0.5rem;
+    border-radius: 0.375rem;
+    font-size: 11px;
+    line-height: 1.25;
+    transition: border-color 0.15s ease, background-color 0.15s ease, transform 0.1s ease;
+  }
+  .btn-danger:hover {
+    border-color: var(--danger-border);
+    background-color: var(--danger-hover);
+  }
+  .btn-danger:active { transform: translateY(1px); }
+  .btn-danger:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+  }
+
+  .mode-switch {
+    background-color: var(--bg-surface);
+    border: 1px solid var(--border);
+    color: var(--text-secondary);
+  }
+  .mode-pill {
+    color: var(--text-secondary);
+    border: 1px solid transparent;
+  }
+  .mode-pill.is-active {
+    background-color: var(--accent);
+    color: #ffffff;
+    border-color: var(--accent);
+    box-shadow: 0 0 0 1px var(--accent-soft);
+  }
+
+  /* 输入类控件：跟随主题表面色 */
+  input,
+  select,
+  textarea {
+    background-color: var(--bg-surface);
+    color: var(--text-primary);
+    border: 1px solid var(--border);
+  }
+  input::placeholder,
+  textarea::placeholder {
+    color: var(--text-secondary);
+  }
+  input:focus,
+  select:focus,
+  textarea:focus {
+    outline: 1px solid var(--accent);
+    border-color: var(--accent);
+  }
+}
+
+@layer utilities {
+  /* 主题映射：覆盖常用 slate 类，确保三套主题统一（放在 utilities 以压过 tailwind 原类） */
+  /* 背景：全部 slate 映射到表面（亮/护眼不再变成深灰） */
+  :root[data-theme='light'] .bg-slate-900,
+  :root[data-theme='green'] .bg-slate-900,
+  :root[data-theme='light'] .bg-slate-950,
+  :root[data-theme='green'] .bg-slate-950 { background-color: var(--bg-surface) !important; }
+
+  :root[data-theme='light'] .bg-slate-800,
+  :root[data-theme='green'] .bg-slate-800,
+  :root[data-theme='light'] .bg-slate-700,
+  :root[data-theme='green'] .bg-slate-700,
+  :root[data-theme='light'] .bg-slate-600,
+  :root[data-theme='green'] .bg-slate-600,
+  :root[data-theme='light'] .bg-slate-500,
+  :root[data-theme='green'] .bg-slate-500,
+  :root[data-theme='light'] .bg-slate-900\/40,
+  :root[data-theme='green'] .bg-slate-900\/40,
+  :root[data-theme='light'] .bg-slate-800\/60,
+  :root[data-theme='light'] .bg-slate-900\/50,
+  :root[data-theme='green'] .bg-slate-900\/50,
+  :root[data-theme='light'] .bg-slate-900\/60,
+  :root[data-theme='green'] .bg-slate-900\/60,
+  :root[data-theme='light'] .bg-slate-900\/90,
+  :root[data-theme='green'] .bg-slate-900\/90,
+  :root[data-theme='green'] .bg-slate-800\/60,
+  :root[data-theme='light'] .bg-slate-800\/20,
+  :root[data-theme='green'] .bg-slate-800\/20,
+  :root[data-theme='light'] .bg-slate-900\/70,
+  :root[data-theme='green'] .bg-slate-900\/70,
+  :root[data-theme='light'] .bg-slate-900\/80,
+  :root[data-theme='green'] .bg-slate-900\/80,
+  :root[data-theme='light'] .bg-slate-900\/95,
+  :root[data-theme='green'] .bg-slate-900\/95,
+  :root[data-theme='light'] .bg-slate-800\/80,
+  :root[data-theme='green'] .bg-slate-800\/80,
+  :root[data-theme='light'] .bg-slate-800\/40,
+  :root[data-theme='green'] .bg-slate-800\/40,
+  :root[data-theme='light'] .bg-slate-950\/30,
+  :root[data-theme='light'] .bg-slate-950\/40,
+  :root[data-theme='green'] .bg-slate-950\/40,
+  :root[data-theme='light'] .bg-slate-950\/40,
+  :root[data-theme='green'] .bg-slate-950\/40,
+  :root[data-theme='light'] .bg-slate-950\/50,
+  :root[data-theme='green'] .bg-slate-950\/50,
+  :root[data-theme='light'] .bg-slate-950\/60,
+  :root[data-theme='green'] .bg-slate-950\/60,
+  :root[data-theme='light'] .bg-slate-900\/50,
+  :root[data-theme='green'] .bg-slate-900\/50,
+  :root[data-theme='green'] .bg-slate-950\/30,
+  :root[data-theme='light'] .bg-slate-400,
+  :root[data-theme='green'] .bg-slate-400,
+  :root[data-theme='light'] .bg-slate-300,
+  :root[data-theme='green'] .bg-slate-300,
+  :root[data-theme='light'] .bg-slate-200,
+  :root[data-theme='green'] .bg-slate-200,
+  :root[data-theme='light'] .bg-slate-100,
+  :root[data-theme='green'] .bg-slate-100,
+  :root[data-theme='light'] .bg-slate-50,
+  :root[data-theme='green'] .bg-slate-50 { background-color: var(--bg-surface) !important; }
+
+  /* 边框：全部映射到主题边框色 */
+  :root[data-theme='light'] [class*='border-slate-'],
+  :root[data-theme='green'] [class*='border-slate-'] { border-color: var(--border) !important; }
+
+  /* 文本：500 以上用主文字，其余用次级 */
+  :root[data-theme='light'] .text-slate-900,
+  :root[data-theme='green'] .text-slate-900,
+  :root[data-theme='light'] .text-slate-800,
+  :root[data-theme='green'] .text-slate-800,
+  :root[data-theme='light'] .text-slate-700,
+  :root[data-theme='green'] .text-slate-700,
+  :root[data-theme='light'] .text-slate-600,
+  :root[data-theme='green'] .text-slate-600,
+  :root[data-theme='light'] .text-slate-500,
+  :root[data-theme='green'] .text-slate-500 { color: var(--text-primary) !important; }
+
+  :root[data-theme='light'] .text-slate-400,
+  :root[data-theme='green'] .text-slate-400,
+  :root[data-theme='light'] .text-slate-300,
+  :root[data-theme='green'] .text-slate-300,
+  :root[data-theme='light'] .text-slate-200,
+  :root[data-theme='green'] .text-slate-200,
+  :root[data-theme='light'] .text-slate-100,
+  :root[data-theme='green'] .text-slate-100,
+  :root[data-theme='light'] .text-slate-50,
+  :root[data-theme='green'] .text-slate-50 { color: var(--text-secondary) !important; }
 }
