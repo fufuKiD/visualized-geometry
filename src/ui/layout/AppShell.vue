@@ -107,7 +107,7 @@
 
           <div class="flex-1 overflow-y-auto px-3 py-3 space-y-3 text-[11px] text-slate-300">
             <div class="rounded-md border border-slate-800 bg-slate-900/70 p-2 space-y-2">
-              <div class="flex items-center justify-between text-xs text-slate-200">
+              <div class="flex items-center justify-between text-xs text-slate-200 font-semibold">
                 <span>基础图形 · 交互</span>
                 <span class="text-[10px] text-slate-500">点 / 线段 / 圆</span>
               </div>
@@ -141,7 +141,7 @@
             </div>
 
             <div class="rounded-md border border-slate-800 bg-slate-900/70 p-2 space-y-2">
-              <div class="flex items-center justify-between text-xs text-slate-200">
+              <div class="flex items-center justify-between text-xs text-slate-200 font-semibold">
                 <span>组合图形 · 交互</span>
                 <span class="text-[10px] text-slate-500">多边形/组合</span>
               </div>
@@ -171,11 +171,11 @@
                   </div>
                   <div class="grid grid-cols-2 gap-2">
                     <label class="block">
-                      <div class="text-[10px] text-slate-400 mb-1">xExpr</div>
+                      <div class="text-[10px] text-slate-400 mb-1">x</div>
                       <input v-model="newX" class="w-full rounded border border-slate-700 bg-slate-950/40 px-2 py-1 text-[11px] font-mono text-slate-100 outline-none focus:border-sky-500/70" placeholder="如 1/2, sqrt(2), pi" @keydown.enter.prevent="createPoint" />
                     </label>
                     <label class="block">
-                      <div class="text-[10px] text-slate-400 mb-1">yExpr</div>
+                      <div class="text-[10px] text-slate-400 mb-1">y</div>
                       <input v-model="newY" class="w-full rounded border border-slate-700 bg-slate-950/40 px-2 py-1 text-[11px] font-mono text-slate-100 outline-none focus:border-sky-500/70" placeholder="如 0, -1, pi/3" @keydown.enter.prevent="createPoint" />
                     </label>
                   </div>
@@ -292,7 +292,7 @@
       </transition>
 
       <!-- 右侧浮层（桌面） -->
-      <transition name="slide-left">
+      <transition name="slide-right">
         <aside
           v-if="rightOpen"
           class="hidden md:flex flex-col absolute inset-y-0 right-0 w-80 max-w-xs border-l border-slate-800 bg-slate-900/95 shadow-xl z-40"
@@ -324,17 +324,49 @@
         </aside>
       </transition>
     </main>
+
+    <!-- 清空场景确认弹窗（统一样式） -->
+    <div v-if="clearConfirm.open" class="fixed inset-0 z-50 flex items-center justify-center px-4">
+      <div class="absolute inset-0 bg-black/60 backdrop-blur-sm" @click="settleClearScene(false)"></div>
+      <div
+        class="relative w-full max-w-md rounded-lg border border-slate-700 bg-slate-900 shadow-2xl text-slate-100"
+        role="dialog"
+        aria-modal="true"
+        @click.stop
+      >
+        <div class="p-4 space-y-3">
+          <div class="text-sm font-semibold">确认清空当前场景？</div>
+          <p class="text-xs leading-relaxed text-slate-400">
+            此操作不可撤销，但不会删除存档。若要保留当前内容，可先在「存储」标签保存一份再清空。
+          </p>
+          <div class="flex justify-end gap-2 pt-1">
+            <button
+              type="button"
+              class="px-3 py-1 rounded border border-slate-700 text-slate-200 hover:bg-slate-800/60"
+              @click="settleClearScene(false)"
+            >取消</button>
+            <button
+              type="button"
+              class="px-3 py-1 rounded border border-rose-500 bg-rose-600/90 text-white hover:bg-rose-500"
+              @click="settleClearScene(true)"
+            >确认清空</button>
+          </div>
+        </div>
+      </div>
+    </div>
   </div>
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, onBeforeUnmount, reactive, ref, watch } from "vue";
+import { computed, onMounted, onBeforeUnmount, reactive, ref, watch, provide } from "vue";
 import { parseExpression, ExpressionError } from "@/core/expression/expression";
 
 import CanvasView from "../../canvas/CanvasView.vue";
 import ModeSwitch from "../../components/ModeSwitch.vue";
 import GeometryToolSelector from "../../components/GeometryToolSelector.vue";
 import { useUiStore, UITheme } from "../../stores/ui";
+import { CLEAR_SCENE_KEY, type ClearSceneHandler } from "@/ui/composables/useClearScene";
+import { loadUserPrefs, saveUserPrefs } from "@/storage/userPrefs";
 
 import PropertiesPanelBasic from "../panels/PropertiesPanelBasic.vue";
 import PropertiesPanelAI from "../panels/PropertiesPanelAI.vue";
@@ -348,12 +380,15 @@ const geometry = useGeometryStore();
 const viewStore = useViewStore();
 const selectedId = computed(() => geometry.selectedId);
 
-const PREFS_KEY = "vg:ui:prefs:v1";
+const userPrefs = loadUserPrefs();
 
 function applyTheme(theme: UITheme) {
   document.documentElement.setAttribute("data-theme", theme);
   document.body.setAttribute("data-theme", theme);
 }
+
+ui.setTheme(userPrefs.theme);
+applyTheme(userPrefs.theme);
 
 function isTypingNow(): boolean {
   const el = document.activeElement as HTMLElement | null;
@@ -362,58 +397,91 @@ function isTypingNow(): boolean {
   return tag === "INPUT" || tag === "TEXTAREA" || el.isContentEditable;
 }
 
-function readPreferences() {
-  try {
-    const raw = localStorage.getItem(PREFS_KEY);
-    if (!raw) return;
-    const parsed = JSON.parse(raw);
-    if (typeof parsed.autoCenterOnCreate === "boolean") {
-      autoCenterOnCreate.value = parsed.autoCenterOnCreate;
-    }
-    if (parsed.theme === "dark" || parsed.theme === "light" || parsed.theme === "green") {
-      ui.setTheme(parsed.theme);
-      applyTheme(parsed.theme);
-    }
-  } catch {
-    // ignore
-  }
-}
-
-function persistPreferences() {
-  try {
-    const payload = { autoCenterOnCreate: autoCenterOnCreate.value, theme: ui.theme };
-    localStorage.setItem(PREFS_KEY, JSON.stringify(payload));
-  } catch {
-    // ignore
-  }
-}
-
 const buttonBase = "btn-ghost px-3 py-1 font-semibold";
 const primaryButton = `${buttonBase}`;
 const creationToggleBase = `${buttonBase}`;
 const creationToggleActive = "border-[var(--accent)] text-primary bg-[var(--bg-surface-strong)] shadow-[0_0_0_1px_var(--accent-soft)]";
 
 const leftOpen = ref(false);
-const autoCenterOnCreate = ref(false);
+const autoCenterOnCreate = ref(userPrefs.autoCenterOnCreate);
+const isSmallScreen = ref(false);
 const rightOpen = computed(() => (ui.mode === "basic" ? ui.isRightPanelOpen : ui.isAiPanelOpen));
+let screenMq: MediaQueryList | null = null;
+
+type ClearConfirmResolver = (ok: boolean) => void;
+
+const clearConfirm = reactive({
+  open: false,
+  resolver: null as ClearConfirmResolver | null,
+});
+
+let pendingClearPromise: Promise<boolean> | null = null;
+
+function requestClearScene(): Promise<boolean> {
+  if (pendingClearPromise) return pendingClearPromise;
+
+  clearConfirm.open = true;
+  pendingClearPromise = new Promise<boolean>((resolve) => {
+    clearConfirm.resolver = resolve;
+  });
+
+  return pendingClearPromise;
+}
+
+function settleClearScene(ok: boolean) {
+  if (!pendingClearPromise) {
+    clearConfirm.open = false;
+    clearConfirm.resolver = null;
+    return;
+  }
+
+  clearConfirm.open = false;
+  clearConfirm.resolver?.(ok);
+  clearConfirm.resolver = null;
+  pendingClearPromise = null;
+}
+
+function performClearScene() {
+  geometry.clearAll();
+  viewStore.reset();
+}
+
+const clearSceneWithConfirm: ClearSceneHandler = async () => {
+  const ok = await requestClearScene();
+  if (!ok) return false;
+  performClearScene();
+  return true;
+};
+
+provide(CLEAR_SCENE_KEY, clearSceneWithConfirm);
+
+function syncScreenSize() {
+  if (screenMq) {
+    isSmallScreen.value = screenMq.matches;
+  } else {
+    isSmallScreen.value = window.matchMedia("(max-width: 639px)").matches;
+  }
+}
 
 watch(
   () => ui.theme,
   (t) => {
     applyTheme(t);
-    persistPreferences();
+    saveUserPrefs({ theme: t });
   },
-  { immediate: true }
+  { immediate: false }
 );
 
-watch(autoCenterOnCreate, () => persistPreferences());
+watch(autoCenterOnCreate, (val) => {
+  saveUserPrefs({ autoCenterOnCreate: val });
+});
 
 watch(rightOpen, (open) => {
-  if (open) leftOpen.value = false;
+  if (open && isSmallScreen.value) leftOpen.value = false;
 });
 
 watch(leftOpen, (open) => {
-  if (open) {
+  if (open && isSmallScreen.value) {
     ui.isRightPanelOpen = false;
     ui.isAiPanelOpen = false;
   }
@@ -615,33 +683,41 @@ onMounted(() => {
 
   // 不强制提示，避免打扰；你要排查可以临时打开下面日志
   // console.log("[VG] auto-restore:", res);
-
-  readPreferences();
   window.addEventListener("keydown", handleGlobalKeydown);
+  screenMq = window.matchMedia("(max-width: 639px)");
+  syncScreenSize();
+  screenMq.addEventListener("change", syncScreenSize);
 });
 
 onBeforeUnmount(() => {
   window.removeEventListener("keydown", handleGlobalKeydown);
+  if (screenMq) {
+    screenMq.removeEventListener("change", syncScreenSize);
+  }
 });
 
 function toggleRight() {
   if (ui.mode === "basic") {
     const next = !ui.isRightPanelOpen;
     ui.isRightPanelOpen = next;
-    ui.isAiPanelOpen = false;
-    if (next) leftOpen.value = false;
+    if (isSmallScreen.value && next) {
+      ui.isAiPanelOpen = false;
+      leftOpen.value = false;
+    }
   } else {
     const next = !ui.isAiPanelOpen;
     ui.isAiPanelOpen = next;
-    ui.isRightPanelOpen = false;
-    if (next) leftOpen.value = false;
+    if (isSmallScreen.value && next) {
+      ui.isRightPanelOpen = false;
+      leftOpen.value = false;
+    }
   }
 }
 
 function toggleLeft() {
   const next = !leftOpen.value;
   leftOpen.value = next;
-  if (next) {
+  if (next && isSmallScreen.value) {
     ui.isRightPanelOpen = false;
     ui.isAiPanelOpen = false;
   }
@@ -727,11 +803,8 @@ function onDeleteSelected() {
   geometry.clearSelection();
 }
 
-function onClearScene() {
-  const confirmed = window.confirm("确认清空当前场景？此操作不可撤销。");
-  if (!confirmed) return;
-  geometry.clearAll();
-  viewStore.reset();
+async function onClearScene() {
+  await clearSceneWithConfirm();
 }
 
 function resetCreateForm() {
