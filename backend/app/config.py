@@ -1,4 +1,4 @@
-from pydantic import Field
+from pydantic import Field, ConfigDict
 from pydantic_settings import BaseSettings
 from typing import List
 
@@ -20,10 +20,7 @@ class Settings(BaseSettings):
     max_saves_per_user: int = Field(100, validation_alias="MAX_SAVES_PER_USER")
     max_total_bytes_per_user: int = Field(52_428_800, validation_alias="MAX_TOTAL_BYTES_PER_USER")
 
-    class Config:
-        env_file = ".env"
-        env_file_encoding = "utf-8"
-        case_sensitive = False
+    model_config = ConfigDict(env_file=".env", env_file_encoding="utf-8", case_sensitive=False)
 
 
 settings = Settings()

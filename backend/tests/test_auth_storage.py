@@ -13,6 +13,7 @@ def _login(client):
     access = data["data"]["accessToken"]
     csrf = res.headers.get("X-CSRF-Token")
     cookies = res.cookies
+    client.cookies.update(cookies)
     return access, csrf, cookies
 
 
@@ -23,7 +24,6 @@ def test_auth_flow_login_refresh_me(client):
     res = client.post(
         "/auth/refresh",
         headers={"X-CSRF-Token": csrf},
-        cookies=cookies,
     )
     assert res.status_code == 200
     data = res.json()
@@ -262,7 +262,6 @@ def test_auth_refresh_missing_csrf(client):
     access, csrf, cookies = _login(client)
     res = client.post(
         "/auth/refresh",
-        cookies=cookies,
     )
     assert res.status_code == 403
     assert res.json()["code"] == "CSRF_MISSING"

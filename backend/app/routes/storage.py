@@ -73,9 +73,9 @@ async def _ensure_quota(session: AsyncSession, owner_id: str, new_size: int) -> 
     result = await session.execute(stmt)
     count, total_size = result.one()
     if count >= settings.max_saves_per_user:
-        raise HTTPException(status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE, detail="PAYLOAD_TOO_LARGE")
+        raise HTTPException(status_code=status.HTTP_413_CONTENT_TOO_LARGE, detail="PAYLOAD_TOO_LARGE")
     if total_size + new_size > settings.max_total_bytes_per_user:
-        raise HTTPException(status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE, detail="PAYLOAD_TOO_LARGE")
+        raise HTTPException(status_code=status.HTTP_413_CONTENT_TOO_LARGE, detail="PAYLOAD_TOO_LARGE")
 
 
 @router.get("/saves", response_model=ResponseEnvelope[SaveListResponse])
@@ -143,7 +143,7 @@ async def create_save(
     payload_dict = body.sceneJson.model_dump()
     size = _size_bytes(payload_dict)
     if size > settings.max_scene_bytes:
-        raise HTTPException(status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE, detail="PAYLOAD_TOO_LARGE")
+        raise HTTPException(status_code=status.HTTP_413_CONTENT_TOO_LARGE, detail="PAYLOAD_TOO_LARGE")
     if body.checksum:
         if _checksum(payload_dict) != body.checksum:
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="VALIDATION_FAILED")
@@ -237,7 +237,7 @@ async def update_save(
     payload_dict = body.sceneJson.model_dump()
     size = _size_bytes(payload_dict)
     if size > settings.max_scene_bytes:
-        raise HTTPException(status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE, detail="PAYLOAD_TOO_LARGE")
+        raise HTTPException(status_code=status.HTTP_413_CONTENT_TOO_LARGE, detail="PAYLOAD_TOO_LARGE")
     if body.checksum and _checksum(payload_dict) != body.checksum:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="VALIDATION_FAILED")
 
