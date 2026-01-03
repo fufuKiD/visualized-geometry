@@ -1,9 +1,10 @@
 import hashlib
 import json
+import base64
 from datetime import datetime
 from uuid import uuid4
 from fastapi import APIRouter, Depends, Header, HTTPException, Request, status
-from sqlalchemy import select, func
+from sqlalchemy import select, func, or_, and_
 from sqlalchemy.exc import NoResultFound
 from sqlalchemy.ext.asyncio import AsyncSession
 from ..schemas import (
@@ -42,6 +43,20 @@ def _checksum(scene_json_obj: dict) -> str:
     return hashlib.sha256(payload.encode("utf-8")).hexdigest()
 
 
+def _encode_cursor(ts: datetime, save_id: str) -> str:
+    raw = f"{ts.isoformat()}|{save_id}"
+    return base64.urlsafe_b64encode(raw.encode("utf-8")).decode("utf-8")
+
+
+def _decode_cursor(cursor: str) -> tuple[datetime, str]:
+    try:
+        raw = base64.urlsafe_b64decode(cursor.encode("utf-8")).decode("utf-8")
+        ts_str, save_id = raw.split("|", 1)
+        return datetime.fromisoformat(ts_str), save_id
+    except Exception:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="VALIDATION_FAILED")
+
+
 async def _rate_limit_or_raise(request: Request, user_id: str) -> None:
     ip = request.client.host if request.client else "unknown"
     ip_retry = await global_rate_limiter.hit(bucket_id("ip", ip), limit=60, window_seconds=60)
@@ -70,16 +85,15 @@ async def list_saves(
     session: AsyncSession = Depends(get_session),
     current_user: UserOut = Depends(get_current_user),
 ):
-    # naive cursor as offset integer for now
-    offset = int(cursor) if cursor else 0
     page_size = min(max(pageSize, 1), 100)
-    stmt = (
-        select(Save)
-        .where(Save.owner_id == current_user.id)
-        .order_by(Save.updated_at.desc(), Save.id.desc())
-        .offset(offset)
-        .limit(page_size + 1)
-    )
+    after_ts = None
+    after_id = None
+    if cursor:
+        after_ts, after_id = _decode_cursor(cursor)
+    stmt = select(Save).where(Save.owner_id == current_user.id)
+    if after_ts and after_id:
+        stmt = stmt.where(or_(Save.updated_at < after_ts, and_(Save.updated_at == after_ts, Save.id < after_id)))
+    stmt = stmt.order_by(Save.updated_at.desc(), Save.id.desc()).limit(page_size + 1)
     result = await session.execute(stmt)
     rows = result.scalars().all()
     has_more = len(rows) > page_size
@@ -94,7 +108,7 @@ async def list_saves(
         )
         for s in rows
     ]
-    next_cursor = str(offset + page_size) if has_more else None
+    next_cursor = _encode_cursor(rows[-1].updated_at, rows[-1].id) if has_more and rows else None
     return ResponseEnvelope(ok=True, data=SaveListResponse(items=items, nextCursor=next_cursor))
 
 

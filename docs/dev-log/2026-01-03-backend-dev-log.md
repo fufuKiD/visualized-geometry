@@ -20,7 +20,7 @@
   - 限流/幂等：新增 `backend/app/idempotency.py` 与 `backend/app/rate_limit.py`，Redis 优先，失败自动回退内存；/auth/login & /auth/refresh 及存储写接口已套基础限流与幂等；应用关闭时释放 Redis/DB 连接。
 - 测试：
   - 新增 pytest 依赖。
-  - 用例 `backend/tests/test_auth_storage.py` 覆盖登录-刷新-me 以及存储 CRUD 正常路径；新增幂等重放与冲突用例。
+  - 用例 `backend/tests/test_auth_storage.py` 覆盖登录-刷新-me、存储 CRUD、幂等重放/冲突，以及稳定 cursor 分页。
   - `backend/tests/conftest.py` 配置测试环境（SQLite test.db）。
 - 说明文档：更新 `backend/README.md` 描述当前功能、运行/测试方法、已知限制。
 

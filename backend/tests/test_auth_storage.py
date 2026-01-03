@@ -198,3 +198,61 @@ def test_storage_idempotent_conflict(client):
         f"/storage/saves/{save_id}",
         headers={"Authorization": f"Bearer {access}", "Idempotency-Key": "ikey-conflict-del"},
     )
+
+
+def test_storage_pagination_stable_cursor(client):
+    access, csrf, cookies = _login(client)
+    headers = {
+        "Authorization": f"Bearer {access}",
+        "Content-Type": "application/json",
+    }
+
+    created_ids = []
+    for idx in range(3):
+        res = client.post(
+            "/storage/saves",
+            headers={**headers, "Idempotency-Key": f"ikey-page-{idx}"},
+            json={
+                "name": f"case-page-{idx}",
+                "sceneJson": {
+                    "version": "VG_SCENE_V1",
+                    "points": [
+                        {"id": "P1", "label": "A", "xExpr": "0", "yExpr": "0", "xValue": 0, "yValue": 0},
+                    ],
+                    "segments": [],
+                    "circles": [],
+                    "relations": [],
+                    "composites": [],
+                },
+                "version": 0,
+                "clientId": "cid-page",
+            },
+        )
+        assert res.status_code == 200
+        created_ids.append(res.json()["data"]["id"])
+
+    # first page
+    res1 = client.get("/storage/saves?pageSize=2", headers={"Authorization": f"Bearer {access}"})
+    assert res1.status_code == 200
+    data1 = res1.json()["data"]
+    assert len(data1["items"]) == 2
+    assert data1["nextCursor"]
+
+    # second page
+    res2 = client.get(
+        f"/storage/saves?pageSize=2&cursor={data1['nextCursor']}",
+        headers={"Authorization": f"Bearer {access}"},
+    )
+    assert res2.status_code == 200
+    data2 = res2.json()["data"]
+    assert len(data2["items"]) == 1
+    # ensure no duplicates across pages
+    ids_paged = {i["id"] for i in data1["items"]} | {i["id"] for i in data2["items"]}
+    assert ids_paged.issuperset(created_ids)
+
+    # cleanup
+    for sid in created_ids:
+        client.delete(
+            f"/storage/saves/{sid}",
+            headers={"Authorization": f"Bearer {access}", "Idempotency-Key": f"ikey-page-del-{sid}"},
+        )

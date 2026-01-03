@@ -5,7 +5,7 @@
 ## 结构
 - `app/main.py`：FastAPI 入口，CORS、安全头、异常封装。
 - `app/routes/auth.py`：认证最小实现（demo 账号、CSRF/refresh 轮换、me）。
-- `app/routes/storage.py`：存储实现（SQLite，配额/校验/删除，Idempotency-Key 落 Redis/内存缓存，含审计日志与写路由限流）。
+- `app/routes/storage.py`：存储实现（SQLite，配额/校验/删除，Idempotency-Key 落 Redis/内存缓存，含审计日志与写路由限流，分页改稳定 cursor）。
 - `app/schemas.py`：Pydantic 模型（响应包裹、sceneJson schema 等）。
 - `app/config.py`：环境变量加载。
 - `app/security.py`：JWT 与密码哈希，含 CSRF HMAC 生成/校验（绑定 refresh jti）。

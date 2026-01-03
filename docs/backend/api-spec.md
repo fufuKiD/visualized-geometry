@@ -6,7 +6,7 @@
 - 认证：短效 Access Token（Bearer JWT），长效 Refresh Token 写入 HttpOnly+Secure+SameSite=Lax Cookie，刷新接口需 CSRF 头 `X-CSRF-Token`。
 - 响应包裹：成功 `{ "ok": true, "data": { ... } }`；失败 `{ "ok": false, "code": "ERR_CODE", "message": "human readable" }`。
 - 时间戳：ISO 8601 UTC（如 `2026-01-03T12:00:00Z`）。
-- 分页：cursor 模式。请求 query：`cursor`/`pageSize`（默认 20，最大 100）。响应：`items`, `nextCursor`（无更多则 null/缺省）。
+- 分页：cursor 模式（稳定 keyset，按 updatedAt desc, id desc）。请求 query：`cursor`/`pageSize`（默认 20，最大 100）。响应：`items`, `nextCursor`（无更多则 null/缺省）；`nextCursor` 为 base64(urlsafe) 编码的 `updatedAt|id`。
 - 压缩与大小：请求/响应可开启 gzip；`sceneJson` 原文上限 1 MB（超出 413）。
 - 幂等：写操作头 `Idempotency-Key`（必填，<=64 字符），有效期 24h，同一用户+Key 返回首个响应；body 变化则 409。
 - 速率限制（建议，可按部署微调）：`/auth/login` IP+用户名 5/min；`/auth/refresh` IP 20/min；其他写接口 IP 60/min，用户 120/min。
