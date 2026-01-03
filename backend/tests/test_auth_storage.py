@@ -1,5 +1,5 @@
 import json
-from app.schemas import SaveCreateRequest
+from app.config import settings
 
 
 def _login(client):
@@ -256,3 +256,92 @@ def test_storage_pagination_stable_cursor(client):
             f"/storage/saves/{sid}",
             headers={"Authorization": f"Bearer {access}", "Idempotency-Key": f"ikey-page-del-{sid}"},
         )
+
+
+def test_auth_refresh_missing_csrf(client):
+    access, csrf, cookies = _login(client)
+    res = client.post(
+        "/auth/refresh",
+        cookies=cookies,
+    )
+    assert res.status_code == 403
+    assert res.json()["code"] == "CSRF_MISSING"
+
+
+def test_auth_refresh_missing_cookie(client):
+    res = client.post(
+        "/auth/refresh",
+        headers={"X-CSRF-Token": "dummy"},
+    )
+    assert res.status_code == 401
+    assert res.json()["code"] == "AUTH_INVALID"
+
+
+def test_storage_missing_idempotency(client):
+    access, csrf, cookies = _login(client)
+    scene = {
+        "version": "VG_SCENE_V1",
+        "points": [
+            {"id": "P1", "label": "A", "xExpr": "0", "yExpr": "0", "xValue": 0, "yValue": 0},
+        ],
+        "segments": [],
+        "circles": [],
+        "relations": [],
+        "composites": [],
+    }
+    res = client.post(
+        "/storage/saves",
+        headers={"Authorization": f"Bearer {access}"},
+        json={"name": "case-missing", "sceneJson": scene, "version": 0, "clientId": "cid-m"},
+    )
+    assert res.status_code == 400
+    assert res.json()["code"] == "VALIDATION_FAILED"
+
+
+def test_storage_checksum_mismatch(client):
+    access, csrf, cookies = _login(client)
+    scene = {
+        "version": "VG_SCENE_V1",
+        "points": [
+            {"id": "P1", "label": "A", "xExpr": "0", "yExpr": "0", "xValue": 0, "yValue": 0},
+        ],
+        "segments": [],
+        "circles": [],
+        "relations": [],
+        "composites": [],
+    }
+    res = client.post(
+        "/storage/saves",
+        headers={"Authorization": f"Bearer {access}", "Idempotency-Key": "ikey-bad-check"},
+        json={
+            "name": "case-bad-check",
+            "sceneJson": scene,
+            "version": 0,
+            "clientId": "cid-b",
+            "checksum": "deadbeef",
+        },
+    )
+    assert res.status_code == 400
+    assert res.json()["code"] == "VALIDATION_FAILED"
+
+
+def test_storage_payload_too_large(client):
+    access, csrf, cookies = _login(client)
+    big_str = "x" * (settings.max_scene_bytes + 1)
+    scene = {
+        "version": "VG_SCENE_V1",
+        "points": [
+            {"id": "P1", "label": big_str, "xExpr": "0", "yExpr": "0", "xValue": 0, "yValue": 0},
+        ],
+        "segments": [],
+        "circles": [],
+        "relations": [],
+        "composites": [],
+    }
+    res = client.post(
+        "/storage/saves",
+        headers={"Authorization": f"Bearer {access}", "Idempotency-Key": "ikey-big"},
+        json={"name": "case-big", "sceneJson": scene, "version": 0, "clientId": "cid-big"},
+    )
+    assert res.status_code == 413
+    assert res.json()["code"] == "PAYLOAD_TOO_LARGE"

@@ -4,14 +4,14 @@
 
 ## 结构
 - `app/main.py`：FastAPI 入口，CORS、安全头、异常封装。
-- `app/routes/auth.py`：认证最小实现（demo 账号、CSRF/refresh 轮换、me）。
+- `app/routes/auth.py`：认证实现（demo 账号、CSRF/refresh 轮换、me、基础限流）。
 - `app/routes/storage.py`：存储实现（SQLite，配额/校验/删除，Idempotency-Key 落 Redis/内存缓存，含审计日志与写路由限流，分页改稳定 cursor）。
 - `app/schemas.py`：Pydantic 模型（响应包裹、sceneJson schema 等）。
 - `app/config.py`：环境变量加载。
 - `app/security.py`：JWT 与密码哈希，含 CSRF HMAC 生成/校验（绑定 refresh jti）。
 - `app/models.py`：SQLModel 表定义（User/Save）。
 - `app/deps.py`：数据库依赖与 init。
-- `app/rate_limit.py`、`app/idempotency.py`：Redis 优先，无法连接时自动回退内存；限流与幂等均有默认 TTL/窗口。
+- `app/rate_limit.py`、`app/idempotency.py`：Redis 优先，无法连接时自动回退内存；限流与幂等均有默认 TTL/窗口；生命周期关闭连接使用 FastAPI lifespan。
 - `app/logging_utils.py`：结构化日志/audit 帮助，requestId 生成。
 - `.env.example`：配置样例。
 - `requirements.txt`：依赖列表。
@@ -54,7 +54,7 @@ curl -i http://localhost:8000/auth/me \
 
 ## 下一步填充
 - 用户/会话真实校验：接 DB 查用户，密码哈希验证；refresh jti 存储与吊销；限流接 Redis/网关。
-- 存储游标：改为基于时间戳/ID 的稳定 cursor（当前仍为 offset）。
+- 存储游标：已改为基于时间戳/ID 的稳定 cursor，后续补充前端对接说明。
 - 鉴权中间件：解析 Bearer，注入用户；未登录返回 401，错误码对齐规范。
 - 审计日志与脱敏：登录/保存/删除写审计，避免打印敏感信息。
 - 部署：按 serverless 平台（Lambda/Workers）打包，并配置网关安全头/CORS/HTTPS。

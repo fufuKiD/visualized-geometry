@@ -51,7 +51,7 @@ class IdempotencyStore:
     async def close(self) -> None:
         if self._redis is not None:
             try:
-                await self._redis.close()
+                await self._redis.aclose()
             except Exception:
                 pass
 

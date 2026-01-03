@@ -2,7 +2,6 @@ import os
 import pathlib
 import shutil
 import pytest
-from fastapi.testclient import TestClient
 
 # Set test env before importing app settings
 TEST_DB = "sqlite+aiosqlite:///./test.db"
@@ -20,6 +19,8 @@ os.environ.setdefault("MAX_SCENE_BYTES", "1048576")
 os.environ.setdefault("MAX_SAVES_PER_USER", "100")
 os.environ.setdefault("MAX_TOTAL_BYTES_PER_USER", "52428800")
 
+from fastapi.testclient import TestClient
+from app.rate_limit import global_rate_limiter
 from app.main import app  # noqa: E402
 
 
@@ -32,6 +33,11 @@ def cleanup_db():
     yield
     if db_path.exists():
         db_path.unlink()
+
+
+@pytest.fixture(autouse=True)
+def reset_rate_limiter():
+    global_rate_limiter._memory._counts.clear()
 
 
 @pytest.fixture()

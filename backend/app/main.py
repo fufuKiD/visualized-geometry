@@ -1,10 +1,11 @@
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, Request, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import JSONResponse
 from fastapi.exceptions import RequestValidationError
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette import status
+from contextlib import asynccontextmanager
 from .config import settings
 from .routes import auth, storage
 from .schemas import ErrorEnvelope
@@ -34,8 +35,17 @@ class RequestContextMiddleware(BaseHTTPMiddleware):
         return response
 
 
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    await init_db()
+    yield
+    await engine.dispose()
+    await global_idempotency_store.close()
+    await global_rate_limiter.close()
+
+
 def create_app() -> FastAPI:
-    app = FastAPI(title="Visualized Geometry API", version="1.0.0")
+    app = FastAPI(title="Visualized Geometry API", version="1.0.0", lifespan=lifespan)
     setup_logging()
 
     app.add_middleware(GZipMiddleware, minimum_size=500)
@@ -56,6 +66,14 @@ def create_app() -> FastAPI:
             content=ErrorEnvelope(ok=False, code="VALIDATION_FAILED", message=str(exc)).model_dump(),
         )
 
+    @app.exception_handler(HTTPException)
+    async def http_exception_handler(request: Request, exc: HTTPException):
+        detail = exc.detail if isinstance(exc.detail, str) else "SERVER_ERROR"
+        return JSONResponse(
+            status_code=exc.status_code,
+            content=ErrorEnvelope(ok=False, code=detail, message=detail).model_dump(),
+        )
+
     @app.exception_handler(Exception)
     async def general_exception_handler(request: Request, exc: Exception):
         return JSONResponse(
@@ -65,16 +83,6 @@ def create_app() -> FastAPI:
 
     app.include_router(auth.router)
     app.include_router(storage.router)
-
-    @app.on_event("startup")
-    async def _startup():
-        await init_db()
-
-    @app.on_event("shutdown")
-    async def _shutdown():
-        await engine.dispose()
-        await global_idempotency_store.close()
-        await global_rate_limiter.close()
 
     @app.get("/health")
     async def health():
