@@ -5,13 +5,13 @@
 ## 结构
 - `app/main.py`：FastAPI 入口，CORS、安全头、异常封装。
 - `app/routes/auth.py`：认证最小实现（demo 账号、CSRF/refresh 轮换、me）。
-- `app/routes/storage.py`：存储最小实现（SQLite，配额/校验/删除，Idempotency-Key 仅做必填校验，含审计日志）。
+- `app/routes/storage.py`：存储实现（SQLite，配额/校验/删除，Idempotency-Key 落 Redis/内存缓存，含审计日志与写路由限流）。
 - `app/schemas.py`：Pydantic 模型（响应包裹、sceneJson schema 等）。
 - `app/config.py`：环境变量加载。
 - `app/security.py`：JWT 与密码哈希，含 CSRF HMAC 生成/校验（绑定 refresh jti）。
 - `app/models.py`：SQLModel 表定义（User/Save）。
 - `app/deps.py`：数据库依赖与 init。
-- `app/rate_limit.py`、`app/idempotency.py`：占位实现，待替换 Redis/网关方案。
+- `app/rate_limit.py`、`app/idempotency.py`：Redis 优先，无法连接时自动回退内存；限流与幂等均有默认 TTL/窗口。
 - `app/logging_utils.py`：结构化日志/audit 帮助，requestId 生成。
 - `.env.example`：配置样例。
 - `requirements.txt`：依赖列表。
@@ -37,7 +37,7 @@ pytest
 - 刷新：`POST /auth/refresh`，需 refresh cookie + `X-CSRF-Token` 头；校验通过后旋转 refresh，并在响应头下发新的 CSRF。
 - 获取用户：`GET /auth/me`，需 Bearer access token，当前为 stub（从 token sub 构造用户）。
 - 登出：`POST /auth/logout`，清除 refresh cookie。
-- 注意：限流/吊销/真实用户校验尚未接 DB/Redis，CSRF 仅用于 refresh 路由；`/auth/login` 仍是 demo 账号。
+- 注意：登录/刷新已加基础限流（Redis 优先，回退内存）；未接真实用户/吊销，CSRF 仅用于 refresh 路由；`/auth/login` 仍是 demo 账号。
 
 示例（curl）：
 ```bash
@@ -54,7 +54,7 @@ curl -i http://localhost:8000/auth/me \
 
 ## 下一步填充
 - 用户/会话真实校验：接 DB 查用户，密码哈希验证；refresh jti 存储与吊销；限流接 Redis/网关。
-- 存储幂等/游标：Idempotency-Key 持久化（Redis/gateway）；游标改为基于时间戳/ID 的稳定 cursor。
+- 存储游标：改为基于时间戳/ID 的稳定 cursor（当前仍为 offset）。
 - 鉴权中间件：解析 Bearer，注入用户；未登录返回 401，错误码对齐规范。
 - 审计日志与脱敏：登录/保存/删除写审计，避免打印敏感信息。
 - 部署：按 serverless 平台（Lambda/Workers）打包，并配置网关安全头/CORS/HTTPS。

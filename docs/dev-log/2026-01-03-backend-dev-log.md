@@ -14,12 +14,13 @@
 - 后端骨架与功能：
   - `backend/app/main.py` 加入安全头、CORS、GZip、请求 ID 注入、启动建表。
   - 认证：`backend/app/routes/auth.py` 提供 demo 登录/刷新/登出/me，生成 CSRF，响应头返回 X-CSRF-Token；审计日志覆盖成功/失败。
-  - 存储：`backend/app/routes/storage.py` 提供 SQLite 上的存档 CRUD，校验 1MB、checksum、配额（数量/容量），要求 Idempotency-Key（当前仅校验必填），带审计日志。
+  - 存储：`backend/app/routes/storage.py` 提供 SQLite 上的存档 CRUD，校验 1MB、checksum、配额（数量/容量），写路由要求 Idempotency-Key（Redis 优先，回退内存，缓存首个响应，body 变化报 409），带审计日志。
   - 数据模型：`backend/app/models.py` 定义 User/Save；`deps.py` 建表。
   - 日志：`backend/app/logging_utils.py` 结构化日志与 requestId 生成。
+  - 限流/幂等：新增 `backend/app/idempotency.py` 与 `backend/app/rate_limit.py`，Redis 优先，失败自动回退内存；/auth/login & /auth/refresh 及存储写接口已套基础限流与幂等；应用关闭时释放 Redis/DB 连接。
 - 测试：
   - 新增 pytest 依赖。
-  - 用例 `backend/tests/test_auth_storage.py` 覆盖登录-刷新-me 以及存储 CRUD 正常路径。
+  - 用例 `backend/tests/test_auth_storage.py` 覆盖登录-刷新-me 以及存储 CRUD 正常路径；新增幂等重放与冲突用例。
   - `backend/tests/conftest.py` 配置测试环境（SQLite test.db）。
 - 说明文档：更新 `backend/README.md` 描述当前功能、运行/测试方法、已知限制。
 

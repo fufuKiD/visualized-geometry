@@ -9,6 +9,8 @@ from .config import settings
 from .routes import auth, storage
 from .schemas import ErrorEnvelope
 from .deps import init_db, engine
+from .idempotency import global_idempotency_store
+from .rate_limit import global_rate_limiter
 from .logging_utils import setup_logging, gen_request_id
 
 
@@ -71,6 +73,8 @@ def create_app() -> FastAPI:
     @app.on_event("shutdown")
     async def _shutdown():
         await engine.dispose()
+        await global_idempotency_store.close()
+        await global_rate_limiter.close()
 
     @app.get("/health")
     async def health():

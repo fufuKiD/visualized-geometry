@@ -2,7 +2,7 @@ import hashlib
 import json
 from datetime import datetime
 from uuid import uuid4
-from fastapi import APIRouter, Depends, Header, HTTPException, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Request, status
 from sqlalchemy import select, func
 from sqlalchemy.exc import NoResultFound
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -21,6 +21,13 @@ from ..deps import get_session
 from ..models import Save
 from ..auth_deps import get_current_user
 from ..logging_utils import audit
+from ..idempotency import (
+    global_idempotency_store,
+    build_idempotency_key,
+    fingerprint_payload,
+    IDEMPOTENCY_TTL_SECONDS,
+)
+from ..rate_limit import global_rate_limiter, bucket_id
 
 router = APIRouter(prefix="/storage", tags=["storage"])
 
@@ -33,6 +40,16 @@ def _size_bytes(scene_json_obj: dict) -> int:
 def _checksum(scene_json_obj: dict) -> str:
     payload = json.dumps(scene_json_obj, separators=(",", ":"), sort_keys=True)
     return hashlib.sha256(payload.encode("utf-8")).hexdigest()
+
+
+async def _rate_limit_or_raise(request: Request, user_id: str) -> None:
+    ip = request.client.host if request.client else "unknown"
+    ip_retry = await global_rate_limiter.hit(bucket_id("ip", ip), limit=60, window_seconds=60)
+    user_retry = await global_rate_limiter.hit(bucket_id("user", user_id), limit=120, window_seconds=60)
+    retry_after = max(ip_retry, user_retry)
+    if retry_after > 0:
+        headers = {"Retry-After": str(retry_after)}
+        raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail="RATE_LIMITED", headers=headers)
 
 
 async def _ensure_quota(session: AsyncSession, owner_id: str, new_size: int) -> None:
@@ -88,12 +105,27 @@ async def list_saves(
 )
 async def create_save(
     body: SaveCreateRequest,
+    request: Request,
     session: AsyncSession = Depends(get_session),
     current_user: UserOut = Depends(get_current_user),
     idempotency_key: str | None = Header(default=None, convert_underscores=False, alias="Idempotency-Key"),
 ):
     if not idempotency_key:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="VALIDATION_FAILED")
+    await _rate_limit_or_raise(request, current_user.id)
+    body_fingerprint_source = json.dumps(body.model_dump(mode="json"), separators=(",", ":"), sort_keys=True)
+    fingerprint = fingerprint_payload(body_fingerprint_source)
+    idemp_key = build_idempotency_key(
+        current_user.id,
+        "POST",
+        request.url.path,
+        idempotency_key,
+    )
+    cached = await global_idempotency_store.get(idemp_key)
+    if cached:
+        if cached.get("fingerprint") != fingerprint:
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="IDEMPOTENT_MISMATCH")
+        return ResponseEnvelope(ok=True, data=cached["response"])
     payload_dict = body.sceneJson.model_dump()
     size = _size_bytes(payload_dict)
     if size > settings.max_scene_bytes:
@@ -124,7 +156,13 @@ async def create_save(
         size=size,
         checksum=body.checksum,
     )
-    return ResponseEnvelope(ok=True, data={"id": save.id, "updatedAt": now.isoformat() + "Z"})
+    response_data = {"id": save.id, "updatedAt": now.isoformat() + "Z"}
+    await global_idempotency_store.put_if_absent(
+        idemp_key,
+        {"fingerprint": fingerprint, "response": response_data},
+        IDEMPOTENCY_TTL_SECONDS,
+    )
+    return ResponseEnvelope(ok=True, data=response_data)
 
 
 @router.get(
@@ -161,12 +199,27 @@ async def get_save(
 async def update_save(
     save_id: str,
     body: SaveUpdateRequest,
+    request: Request,
     session: AsyncSession = Depends(get_session),
     current_user: UserOut = Depends(get_current_user),
     idempotency_key: str | None = Header(default=None, convert_underscores=False, alias="Idempotency-Key"),
 ):
     if not idempotency_key:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="VALIDATION_FAILED")
+    await _rate_limit_or_raise(request, current_user.id)
+    body_fingerprint_source = json.dumps(body.model_dump(mode="json"), separators=(",", ":"), sort_keys=True)
+    fingerprint = fingerprint_payload(body_fingerprint_source)
+    idemp_key = build_idempotency_key(
+        current_user.id,
+        "PUT",
+        request.url.path,
+        idempotency_key,
+    )
+    cached = await global_idempotency_store.get(idemp_key)
+    if cached:
+        if cached.get("fingerprint") != fingerprint:
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="IDEMPOTENT_MISMATCH")
+        return ResponseEnvelope(ok=True, data=cached["response"])
     payload_dict = body.sceneJson.model_dump()
     size = _size_bytes(payload_dict)
     if size > settings.max_scene_bytes:
@@ -204,7 +257,13 @@ async def update_save(
         size=size,
         checksum=body.checksum,
     )
-    return ResponseEnvelope(ok=True, data={"id": save.id, "updatedAt": save.updated_at.isoformat() + "Z"})
+    response_data = {"id": save.id, "updatedAt": save.updated_at.isoformat() + "Z"}
+    await global_idempotency_store.put_if_absent(
+        idemp_key,
+        {"fingerprint": fingerprint, "response": response_data},
+        IDEMPOTENCY_TTL_SECONDS,
+    )
+    return ResponseEnvelope(ok=True, data=response_data)
 
 
 @router.delete(
@@ -212,9 +271,23 @@ async def update_save(
 )
 async def delete_save(
     save_id: str,
+    request: Request,
     session: AsyncSession = Depends(get_session),
     current_user: UserOut = Depends(get_current_user),
+    idempotency_key: str | None = Header(default=None, convert_underscores=False, alias="Idempotency-Key"),
 ):
+    if not idempotency_key:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="VALIDATION_FAILED")
+    await _rate_limit_or_raise(request, current_user.id)
+    idemp_key = build_idempotency_key(
+        current_user.id,
+        "DELETE",
+        request.url.path,
+        idempotency_key,
+    )
+    cached = await global_idempotency_store.get(idemp_key)
+    if cached:
+        return ResponseEnvelope(ok=True, data=cached.get("response", {"ok": True}))
     stmt = select(Save).where(Save.id == save_id, Save.owner_id == current_user.id)
     result = await session.execute(stmt)
     save = result.scalar_one_or_none()
@@ -223,4 +296,10 @@ async def delete_save(
     await session.delete(save)
     await session.commit()
     audit("storage.delete", "ok", userId=current_user.id, resourceId=save_id)
-    return {"ok": True}
+    response_data = {"ok": True}
+    await global_idempotency_store.put_if_absent(
+        idemp_key,
+        {"fingerprint": fingerprint_payload(save_id), "response": response_data},
+        IDEMPOTENCY_TTL_SECONDS,
+    )
+    return ResponseEnvelope(ok=True, data=response_data)

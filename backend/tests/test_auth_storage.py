@@ -97,5 +97,104 @@ def test_storage_crud(client):
     assert res.status_code == 200
 
     # delete
-    res = client.delete(f"/storage/saves/{save_id}", headers={"Authorization": f"Bearer {access}"})
+    res = client.delete(
+        f"/storage/saves/{save_id}",
+        headers={"Authorization": f"Bearer {access}", "Idempotency-Key": "ikey-3"},
+    )
     assert res.status_code == 200
+
+
+def test_storage_idempotent_replay(client):
+    access, csrf, cookies = _login(client)
+    headers = {
+        "Authorization": f"Bearer {access}",
+        "Idempotency-Key": "ikey-replay",
+        "Content-Type": "application/json",
+    }
+
+    scene = {
+        "version": "VG_SCENE_V1",
+        "points": [
+            {"id": "P1", "label": "A", "xExpr": "0", "yExpr": "0", "xValue": 0, "yValue": 0},
+        ],
+        "segments": [],
+        "circles": [],
+        "relations": [],
+        "composites": [],
+    }
+
+    res1 = client.post(
+        "/storage/saves",
+        headers=headers,
+        json={"name": "case-replay", "sceneJson": scene, "version": 0, "clientId": "cid-r"},
+    )
+    assert res1.status_code == 200
+    save_id = res1.json()["data"]["id"]
+
+    res2 = client.post(
+        "/storage/saves",
+        headers=headers,
+        json={"name": "case-replay", "sceneJson": scene, "version": 0, "clientId": "cid-r"},
+    )
+    assert res2.status_code == 200
+    assert res2.json()["data"]["id"] == save_id
+
+    res_list = client.get("/storage/saves", headers={"Authorization": f"Bearer {access}"})
+    items = res_list.json()["data"]["items"]
+    assert sum(1 for i in items if i["id"] == save_id) == 1
+
+    client.delete(
+        f"/storage/saves/{save_id}",
+        headers={"Authorization": f"Bearer {access}", "Idempotency-Key": "ikey-replay-del"},
+    )
+
+
+def test_storage_idempotent_conflict(client):
+    access, csrf, cookies = _login(client)
+    headers = {
+        "Authorization": f"Bearer {access}",
+        "Idempotency-Key": "ikey-conflict",
+        "Content-Type": "application/json",
+    }
+
+    scene1 = {
+        "version": "VG_SCENE_V1",
+        "points": [
+            {"id": "P1", "label": "A", "xExpr": "0", "yExpr": "0", "xValue": 0, "yValue": 0},
+        ],
+        "segments": [],
+        "circles": [],
+        "relations": [],
+        "composites": [],
+    }
+    scene2 = {
+        "version": "VG_SCENE_V1",
+        "points": [
+            {"id": "P1", "label": "A", "xExpr": "0", "yExpr": "0", "xValue": 0, "yValue": 0},
+            {"id": "P2", "label": "B", "xExpr": "1", "yExpr": "0", "xValue": 1, "yValue": 0},
+        ],
+        "segments": [],
+        "circles": [],
+        "relations": [],
+        "composites": [],
+    }
+
+    res1 = client.post(
+        "/storage/saves",
+        headers=headers,
+        json={"name": "case-conflict", "sceneJson": scene1, "version": 0, "clientId": "cid-c"},
+    )
+    assert res1.status_code == 200
+    save_id = res1.json()["data"]["id"]
+
+    res2 = client.post(
+        "/storage/saves",
+        headers=headers,
+        json={"name": "case-conflict-2", "sceneJson": scene2, "version": 0, "clientId": "cid-c"},
+    )
+    assert res2.status_code == 409
+
+    client.delete(
+        f"/storage/saves/{save_id}",
+        headers={"Authorization": f"Bearer {access}", "Idempotency-Key": "ikey-conflict-del"},
+    )
