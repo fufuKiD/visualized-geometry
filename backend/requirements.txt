@@ -1,0 +1,15 @@
+fastapi>=0.110.0
+uvicorn[standard]>=0.23.0
+pydantic>=2.6.0
+pydantic-settings>=2.2.0
+python-jose[cryptography]>=3.3.0
+passlib[bcrypt]>=1.7.4
+sqlmodel>=0.0.16
+sqlalchemy>=2.0.25
+aiosqlite>=0.20.0
+redis>=5.0.0
+httpx>=0.25.0
+slowapi>=0.1.8
+mangum>=0.17.0
+pytest>=7.4.0
+setuptools>=68.0.0

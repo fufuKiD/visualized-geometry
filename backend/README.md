@@ -1,0 +1,62 @@
+# Backend (FastAPI / Serverless) Skeleton
+
+与前端同仓库，但后端独立在 `backend/`。当前实现为最小骨架（认证已跑通 demo 流程），对齐接口规范 `docs/backend/api-spec.md`。
+
+## 结构
+- `app/main.py`：FastAPI 入口，CORS、安全头、异常封装。
+- `app/routes/auth.py`：认证实现（demo 账号、CSRF/refresh 轮换、me、基础限流）。
+- `app/routes/storage.py`：存储实现（SQLite，配额/校验/删除，Idempotency-Key 落 Redis/内存缓存，含审计日志与写路由限流，分页改稳定 cursor）。
+- `app/schemas.py`：Pydantic 模型（响应包裹、sceneJson schema 等）。
+- `app/config.py`：环境变量加载。
+- `app/security.py`：JWT 与密码哈希，含 CSRF HMAC 生成/校验（绑定 refresh jti）。
+- `app/models.py`：SQLModel 表定义（User/Save）。
+- `app/deps.py`：数据库依赖与 init。
+- `app/rate_limit.py`、`app/idempotency.py`：Redis 优先，无法连接时自动回退内存；限流与幂等均有默认 TTL/窗口；生命周期关闭连接使用 FastAPI lifespan。
+- `app/logging_utils.py`：结构化日志/audit 帮助，requestId 生成。
+- `.env.example`：配置样例。
+- `requirements.txt`：依赖列表。
+- `tests/`：pytest 用例（auth 流程、storage CRUD）。
+
+## 本地运行（开发）
+```bash
+cd backend
+python -m venv .venv
+source .venv/bin/activate  # Windows: .venv\\Scripts\\activate
+pip install -r requirements.txt
+uvicorn app.main:app --reload --port 8000
+```
+
+## 运行测试
+```bash
+cd backend
+pytest
+```
+
+## 认证链路说明（当前实现）
+- 登录：`POST /auth/login`，demo 账号 `demo/demo`，返回 accessToken + refresh cookie，响应头附 `X-CSRF-Token`。
+- 刷新：`POST /auth/refresh`，需 refresh cookie + `X-CSRF-Token` 头；校验通过后旋转 refresh，并在响应头下发新的 CSRF。
+- 获取用户：`GET /auth/me`，需 Bearer access token，当前为 stub（从 token sub 构造用户）。
+- 登出：`POST /auth/logout`，清除 refresh cookie。
+- 注意：登录/刷新已加基础限流（Redis 优先，回退内存）；未接真实用户/吊销，CSRF 仅用于 refresh 路由；`/auth/login` 仍是 demo 账号。
+
+示例（curl）：
+```bash
+curl -i -X POST http://localhost:8000/auth/login \
+	-H "Content-Type: application/json" \
+	-d '{"username":"demo","password":"demo"}'
+# 从响应头取 X-CSRF-Token:<csrf>
+curl -i -X POST http://localhost:8000/auth/refresh \
+	-H "X-CSRF-Token: <csrf>" \
+	--cookie "refresh_token=<refresh>"
+curl -i http://localhost:8000/auth/me \
+	-H "Authorization: Bearer <accessToken>"
+```
+
+## 下一步填充
+- 用户/会话真实校验：接 DB 查用户，密码哈希验证；refresh jti 存储与吊销；限流接 Redis/网关。
+- 存储游标：已改为基于时间戳/ID 的稳定 cursor，后续补充前端对接说明。
+- 鉴权中间件：解析 Bearer，注入用户；未登录返回 401，错误码对齐规范。
+- 审计日志与脱敏：登录/保存/删除写审计，避免打印敏感信息。
+- 部署：按 serverless 平台（Lambda/Workers）打包，并配置网关安全头/CORS/HTTPS。
+
+参阅 `docs/backend/api-spec.md` 获取接口与安全细节。
