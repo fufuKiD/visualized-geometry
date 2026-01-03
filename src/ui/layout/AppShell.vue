@@ -77,14 +77,16 @@
           <button
             type="button"
             class="btn-ghost"
-            :disabled="true"
-            title="撤销功能待接后端/历史栈"
+            :disabled="!geometry.canUndo"
+            title="撤销 (Ctrl+Z)"
+            @click="onUndo"
           >撤销</button>
           <button
             type="button"
             class="btn-ghost"
-            :disabled="true"
-            title="重做功能待接后端/历史栈"
+            :disabled="!geometry.canRedo"
+            title="重做 (Ctrl+Shift+Z / Ctrl+Y)"
+            @click="onRedo"
           >重做</button>
 
           <button
@@ -813,6 +815,20 @@ function toggleLeft() {
 function handleGlobalKeydown(evt: KeyboardEvent) {
   if (isTypingNow()) return;
   const mod = evt.metaKey || evt.ctrlKey;
+  const key = evt.key.toLowerCase();
+
+  if (mod && !evt.shiftKey && key === "z") {
+    evt.preventDefault();
+    onUndo();
+    return;
+  }
+
+  if (mod && (key === "y" || (evt.shiftKey && key === "z"))) {
+    evt.preventDefault();
+    onRedo();
+    return;
+  }
+
   if (mod && evt.shiftKey && evt.key.toLowerCase() === "n") {
     evt.preventDefault();
     onClearScene();
@@ -882,6 +898,14 @@ const currentToolLabel = computed(() => {
   };
   return map[geometry.currentTool] ?? "未选择";
 });
+
+function onUndo() {
+  geometry.undo();
+}
+
+function onRedo() {
+  geometry.redo();
+}
 
 function onDeleteSelected() {
   const id = selectedId.value;

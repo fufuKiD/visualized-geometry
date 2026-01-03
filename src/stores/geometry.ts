@@ -183,6 +183,28 @@ function indexToLabel(index: number): string {
   return repeat === 0 ? base : `${base}${repeat + 1}`;
 }
 
+function deepClone<T>(value: T): T {
+  return JSON.parse(JSON.stringify(value)) as T;
+}
+
+type ViewSnapshot = {
+  center: { x: number; y: number };
+  zoom: number;
+  viewMode: "plain" | "grid";
+};
+
+type HistoryEntry = {
+  scene: GeometryScene;
+  nextIdCounter: number;
+  nextLabelIndex: number;
+  selectedId: string | null;
+  currentTool: GeometryTool;
+  autoIntersectionPointIds: string[];
+  view: ViewSnapshot;
+};
+
+type HistoryOptions = { skipHistory?: boolean };
+
 // ✅ FR9.2：记录“上次打开”的 save id（用于刷新自动恢复）
 const LAST_OPENED_KEY = "vg:last_opened_save_id:v1";
 
@@ -451,6 +473,12 @@ export const useGeometryStore = defineStore("geometry", {
     sceneRevision: 0,
     autoIntersectionPointIds: new Set<string>(),
 
+    history: {
+      undoStack: [] as HistoryEntry[],
+      redoStack: [] as HistoryEntry[],
+      maxSize: 100,
+    },
+
     // ✅ FR9.2：给 UI 用的 lastOpened（不强依赖，但有用）
     lastOpenedId: safeGetLastOpened() as string | null,
 
@@ -474,7 +502,90 @@ export const useGeometryStore = defineStore("geometry", {
     },
   }),
 
+  getters: {
+    canUndo: (state) => state.history.undoStack.length > 0,
+    canRedo: (state) => state.history.redoStack.length > 0,
+  },
+
   actions: {
+    createHistoryEntry(): HistoryEntry {
+      const viewStore = useViewStore();
+      return {
+        scene: deepClone(this.scene),
+        nextIdCounter: this.nextIdCounter,
+        nextLabelIndex: this.nextLabelIndex,
+        selectedId: this.selectedId,
+        currentTool: this.currentTool,
+        autoIntersectionPointIds: Array.from(this.autoIntersectionPointIds),
+        view: {
+          center: { ...viewStore.center },
+          zoom: viewStore.zoom,
+          viewMode: viewStore.viewMode,
+        },
+      };
+    },
+
+    pushHistorySnapshot(options?: HistoryOptions) {
+      if (options?.skipHistory) return;
+      const entry = this.createHistoryEntry();
+      this.history.undoStack.push(entry);
+      if (this.history.undoStack.length > this.history.maxSize) {
+        this.history.undoStack.shift();
+      }
+      this.history.redoStack = [];
+    },
+
+    applyHistoryEntry(entry: HistoryEntry) {
+      const keepSelected = this.selectedId;
+      this.scene = deepClone(entry.scene);
+      this.nextIdCounter = entry.nextIdCounter;
+      this.nextLabelIndex = entry.nextLabelIndex;
+      this.autoIntersectionPointIds = new Set(entry.autoIntersectionPointIds);
+
+      const viewStore = useViewStore();
+      viewStore.setView({ ...entry.view.center }, entry.view.zoom);
+      viewStore.setViewMode(entry.view.viewMode);
+
+      // 保持当前工具与选中项；如果选中项已不存在则清空
+      if (keepSelected && !this.scene.points[keepSelected] && !this.scene.segments[keepSelected] && !this.scene.circles[keepSelected] && !this.scene.relations[keepSelected] && !this.scene.composites[keepSelected]) {
+        this.selectedId = null;
+      }
+
+      this.bumpSceneRevision();
+    },
+
+    undo(): { ok: boolean; message?: string } {
+      if (this.history.undoStack.length === 0) {
+        return { ok: false, message: "无可撤销的记录" };
+      }
+
+      const redoEntry = this.createHistoryEntry();
+      const target = this.history.undoStack.pop();
+      if (!target) {
+        return { ok: false, message: "撤销失败" };
+      }
+
+      this.history.redoStack.push(redoEntry);
+      this.applyHistoryEntry(target);
+      return { ok: true };
+    },
+
+    redo(): { ok: boolean; message?: string } {
+      if (this.history.redoStack.length === 0) {
+        return { ok: false, message: "无可重做的记录" };
+      }
+
+      const undoEntry = this.createHistoryEntry();
+      const target = this.history.redoStack.pop();
+      if (!target) {
+        return { ok: false, message: "重做失败" };
+      }
+
+      this.history.undoStack.push(undoEntry);
+      this.applyHistoryEntry(target);
+      return { ok: true };
+    },
+
     setCurrentTool(tool: GeometryTool) {
       this.currentTool = tool;
     },
@@ -483,15 +594,18 @@ export const useGeometryStore = defineStore("geometry", {
       this.scene.points[p.id] = p;
     },
 
-    addPointAtWorldPosition(x: number, y: number): AddPointResult {
+    addPointAtWorldPosition(x: number, y: number, options?: HistoryOptions): AddPointResult {
+      this.pushHistorySnapshot(options);
       const xExpr = x.toFixed(3);
       const yExpr = y.toFixed(3);
-      return this.addPointFromInput(xExpr, yExpr);
+      return this.addPointFromInput(xExpr, yExpr, { skipHistory: true });
     },
 
-    updatePointPosition(pointId: string, x: number, y: number) {
+    updatePointPosition(pointId: string, x: number, y: number, options?: HistoryOptions) {
       const p = this.scene.points[pointId];
       if (!p) return;
+
+      this.pushHistorySnapshot(options);
 
       p.x = x;
       p.y = y;
@@ -505,7 +619,7 @@ export const useGeometryStore = defineStore("geometry", {
       p.yEval = makeParsedExpressionFallback(yExpr, y);
     },
 
-    addPointFromInput(xExpr: string, yExpr: string): AddPointResult {
+    addPointFromInput(xExpr: string, yExpr: string, options?: HistoryOptions): AddPointResult {
       const xRes = parseSimpleExpr(xExpr);
       if (!xRes.ok || xRes.value === undefined) {
         return { ok: false, message: `x 坐标解析失败：${xRes.message ?? ""}` };
@@ -515,6 +629,8 @@ export const useGeometryStore = defineStore("geometry", {
       if (!yRes.ok || yRes.value === undefined) {
         return { ok: false, message: `y 坐标解析失败：${yRes.message ?? ""}` };
       }
+
+      this.pushHistorySnapshot(options);
 
       const id = makeId("P", this.nextIdCounter++);
       const label = indexToLabel(this.nextLabelIndex++);
@@ -541,7 +657,8 @@ export const useGeometryStore = defineStore("geometry", {
     updatePointFromExpr(
       pointId: string,
       xExpr: string,
-      yExpr: string
+      yExpr: string,
+      options?: HistoryOptions
     ): UpdatePointResult {
       const p = this.scene.points[pointId];
       if (!p) return { ok: false, message: "点不存在" };
@@ -556,6 +673,8 @@ export const useGeometryStore = defineStore("geometry", {
         return { ok: false, message: `y 坐标解析失败：${yRes.message ?? ""}` };
       }
 
+      this.pushHistorySnapshot(options);
+
       p.xExpr = xExpr;
       p.yExpr = yExpr;
       p.xEval = makeParsedExpressionFallback(xExpr, xRes.value);
@@ -568,7 +687,7 @@ export const useGeometryStore = defineStore("geometry", {
       return { ok: true };
     },
 
-    renamePoint(pointId: string, nextLabel: string): UpdatePointResult {
+    renamePoint(pointId: string, nextLabel: string, options?: HistoryOptions): UpdatePointResult {
       const point = this.scene.points[pointId];
       if (!point) return { ok: false, message: "点不存在" };
 
@@ -581,6 +700,8 @@ export const useGeometryStore = defineStore("geometry", {
       if (duplicate) {
         return { ok: false, message: `已存在同名点：${trimmed}` };
       }
+
+      this.pushHistorySnapshot(options);
 
       const prevLabel = point.label;
       point.label = trimmed;
@@ -605,17 +726,20 @@ export const useGeometryStore = defineStore("geometry", {
       x1: string,
       y1: string,
       x2: string,
-      y2: string
+      y2: string,
+      options?: HistoryOptions
     ): AddLineResult {
-      const p1Res = this.addPointFromInput(x1, y1);
+      const p1Res = this.addPointFromInput(x1, y1, { skipHistory: true });
       if (!p1Res.ok || !p1Res.pointId) {
         return { ok: false, message: p1Res.message ?? "起点创建失败" };
       }
 
-      const p2Res = this.addPointFromInput(x2, y2);
+      const p2Res = this.addPointFromInput(x2, y2, { skipHistory: true });
       if (!p2Res.ok || !p2Res.pointId) {
         return { ok: false, message: p2Res.message ?? "终点创建失败" };
       }
+
+      this.pushHistorySnapshot(options);
 
       const id = makeId("S", this.nextIdCounter++);
       const label = `${this.scene.points[p1Res.pointId].label}${this.scene.points[p2Res.pointId].label}`;
@@ -635,7 +759,7 @@ export const useGeometryStore = defineStore("geometry", {
     addSegmentBetweenPoints(
       startPointId: string,
       endPointId: string,
-      options?: { ownedPointIds?: string[]; style?: Segment['style']; drawMode?: Segment['drawMode']; spanFactor?: number; source?: string }
+      options?: { ownedPointIds?: string[]; style?: Segment['style']; drawMode?: Segment['drawMode']; spanFactor?: number; source?: string; skipHistory?: boolean }
     ): AddLineResult {
       if (startPointId === endPointId) {
         return { ok: false, message: "起点和终点不能是同一个点" };
@@ -646,6 +770,8 @@ export const useGeometryStore = defineStore("geometry", {
       if (!p1 || !p2) {
         return { ok: false, message: "线段端点不存在" };
       }
+
+      this.pushHistorySnapshot(options);
 
       const id = makeId("S", this.nextIdCounter++);
       const label = `${p1.label ?? "P"}${p2.label ?? "P"}`;
@@ -675,9 +801,9 @@ export const useGeometryStore = defineStore("geometry", {
       cxExpr: string,
       cyExpr: string,
       rExpr: string,
-      options?: { skipRecompute?: boolean; ownedPointIds?: string[] }
+      options?: { skipRecompute?: boolean; ownedPointIds?: string[]; skipHistory?: boolean }
     ): AddCircleResult {
-      const centerRes = this.addPointFromInput(cxExpr, cyExpr);
+      const centerRes = this.addPointFromInput(cxExpr, cyExpr, { skipHistory: true });
       if (!centerRes.ok || !centerRes.pointId) {
         return { ok: false, message: centerRes.message ?? "圆心创建失败" };
       }
@@ -687,6 +813,8 @@ export const useGeometryStore = defineStore("geometry", {
         return { ok: false, message: `半径解析失败：${rRes.message ?? ""}` };
       }
       if (rRes.value <= 0) return { ok: false, message: "半径必须为正数" };
+
+      this.pushHistorySnapshot(options);
 
       const id = makeId("C", this.nextIdCounter++);
       const ownedPointIds = (options?.ownedPointIds ?? []).filter((pid) => pid === centerRes.pointId || pid === radiusRes.pointId);
@@ -715,7 +843,7 @@ export const useGeometryStore = defineStore("geometry", {
     addCircleFromPoints(
       centerPointId: string,
       radiusPointId: string,
-      options?: { ownedPointIds?: string[]; skipRecompute?: boolean }
+      options?: { ownedPointIds?: string[]; skipRecompute?: boolean; skipHistory?: boolean }
     ): AddCircleResult {
       if (centerPointId === radiusPointId) {
         return { ok: false, message: "圆心和圆上点不能是同一个点" };
@@ -727,6 +855,8 @@ export const useGeometryStore = defineStore("geometry", {
 
       const r = Math.hypot(rp.x - center.x, rp.y - center.y);
       if (!Number.isFinite(r) || r <= 0) return { ok: false, message: "半径必须为正数" };
+
+      this.pushHistorySnapshot(options);
 
       const rExpr = r.toFixed(3);
       const id = makeId("C", this.nextIdCounter++);
@@ -754,7 +884,8 @@ export const useGeometryStore = defineStore("geometry", {
       return { ok: true, circleId: id };
     },
 
-    addManualRelation(relationType: RelationType, entityIds: string[]) {
+    addManualRelation(relationType: RelationType, entityIds: string[], options?: HistoryOptions) {
+      this.pushHistorySnapshot(options);
       const rel = createRelation({ relationType, entityIds, source: "manual" });
       this.scene.relations[rel.id] = rel;
       this.bumpSceneRevision();
@@ -823,7 +954,20 @@ export const useGeometryStore = defineStore("geometry", {
       delete this.scene.circles[circleId];
     },
 
-    deleteElementById(targetId: string): DeleteResult {
+    deleteElementById(targetId: string, options?: HistoryOptions): DeleteResult {
+      const exists =
+        Boolean(this.scene.points[targetId]) ||
+        Boolean(this.scene.segments[targetId]) ||
+        Boolean(this.scene.circles[targetId]) ||
+        Boolean(this.scene.relations[targetId]) ||
+        Boolean(this.scene.composites[targetId]);
+
+      if (!exists) {
+        return { ok: false, message: "未找到要删除的图元" };
+      }
+
+      this.pushHistorySnapshot(options);
+
       const deletedIds = new Set<string>();
       const ownedPointDeletes: string[] = [];
       const excludeIds = new Set<string>([targetId]);
@@ -857,8 +1001,6 @@ export const useGeometryStore = defineStore("geometry", {
         deletedIds.add(targetId);
       } else if (this.scene.composites[targetId]) {
         for (const id of this.deleteCompositeCascade(targetId)) deletedIds.add(id);
-      } else {
-        return { ok: false, message: "未找到要删除的图元" };
       }
 
       for (const pid of ownedPointDeletes) {
@@ -1204,9 +1346,11 @@ export const useGeometryStore = defineStore("geometry", {
       }
     },
 
-    loadFromLocal(id: string): StorageResult {
+    loadFromLocal(id: string, options?: HistoryOptions): StorageResult {
       const rec = sceneStorage.get(id);
       if (!rec) return { ok: false, message: "未找到该保存记录（可能已被删除或损坏）" };
+
+      this.pushHistorySnapshot(options);
 
       // 1) scene
       this.scene = rec.payload.scene;
@@ -1288,7 +1432,9 @@ export const useGeometryStore = defineStore("geometry", {
       }
     },
 
-    clearAll() {
+    clearAll(options?: HistoryOptions) {
+      this.pushHistorySnapshot(options);
+
       this.scene = createEmptyScene();
       this.nextIdCounter = 0;
       this.nextLabelIndex = 0;
@@ -1333,7 +1479,7 @@ export const useGeometryStore = defineStore("geometry", {
       }
     },
 
-    importFromJson(jsonText: string): StorageResult {
+    importFromJson(jsonText: string, options?: HistoryOptions): StorageResult {
       try {
         const obj = JSON.parse(jsonText);
 
@@ -1342,6 +1488,8 @@ export const useGeometryStore = defineStore("geometry", {
         if (!scene || typeof scene !== "object") {
           return { ok: false, message: "导入失败：JSON 中缺少 scene" };
         }
+
+        this.pushHistorySnapshot(options);
 
         this.scene = scene;
 
@@ -1390,17 +1538,19 @@ export const useGeometryStore = defineStore("geometry", {
     // ----------------------------
     // ✅ FR8 actions
     // ----------------------------
-    createCompositeFromPoints(points: { x: number; y: number }[], templateKey?: string): StorageResult {
+    createCompositeFromPoints(points: { x: number; y: number }[], templateKey?: string, options?: HistoryOptions): StorageResult {
       try {
         if (!Array.isArray(points) || points.length < 3) {
           return { ok: false, message: "至少需要 3 个点" };
         }
 
+        this.pushHistorySnapshot(options);
+
         const format = (n: number) => n.toFixed(3);
 
         const pointIds: string[] = [];
         for (const p of points) {
-          const res = this.addPointFromInput(format(p.x), format(p.y));
+          const res = this.addPointFromInput(format(p.x), format(p.y), { skipHistory: true });
           if (!res.ok || !res.pointId) throw new Error(res.message ?? "点创建失败");
           pointIds.push(res.pointId);
         }
@@ -1409,7 +1559,7 @@ export const useGeometryStore = defineStore("geometry", {
         for (let i = 0; i < pointIds.length; i++) {
           const a = pointIds[i];
           const b = pointIds[(i + 1) % pointIds.length];
-          const segRes = this.addSegmentBetweenPoints(a, b);
+          const segRes = this.addSegmentBetweenPoints(a, b, { skipHistory: true });
           if (!segRes.ok || !segRes.segmentId) throw new Error(segRes.message ?? "线段创建失败");
           segmentIds.push(segRes.segmentId);
         }
@@ -1433,7 +1583,7 @@ export const useGeometryStore = defineStore("geometry", {
       }
     },
 
-    createCompositeFromTemplate(templateKey: CompositeTemplateKey, params?: Partial<CompositeTemplateParams>): StorageResult {
+    createCompositeFromTemplate(templateKey: CompositeTemplateKey, params?: Partial<CompositeTemplateParams>, options?: HistoryOptions): StorageResult {
       try {
         const format = (n: number) => n.toFixed(3);
 
@@ -1683,11 +1833,13 @@ export const useGeometryStore = defineStore("geometry", {
         const builder = builders[templateKey];
         if (!builder) return { ok: false, message: "未知模板" };
 
+        this.pushHistorySnapshot(options);
+
         const template = builder(params);
 
         const pointIds: string[] = [];
         for (const p of template.points) {
-          const res = this.addPointFromInput(format(p.x), format(p.y));
+          const res = this.addPointFromInput(format(p.x), format(p.y), { skipHistory: true });
           if (!res.ok || !res.pointId) throw new Error(res.message ?? "点创建失败");
           pointIds.push(res.pointId);
         }
@@ -1697,7 +1849,7 @@ export const useGeometryStore = defineStore("geometry", {
           const pa = pointIds[aIdx];
           const pb = pointIds[bIdx];
           if (!pa || !pb) continue;
-          const segRes = this.addSegmentBetweenPoints(pa, pb);
+          const segRes = this.addSegmentBetweenPoints(pa, pb, { skipHistory: true });
           if (!segRes.ok || !segRes.segmentId) throw new Error(segRes.message ?? "线段创建失败");
           segmentIds.push(segRes.segmentId);
         }
@@ -1707,7 +1859,7 @@ export const useGeometryStore = defineStore("geometry", {
           const centerId = pointIds[c.centerIdx];
           const radiusId = pointIds[c.radiusIdx];
           if (!centerId || !radiusId) continue;
-          const res = this.addCircleFromPoints(centerId, radiusId, { skipRecompute: true });
+          const res = this.addCircleFromPoints(centerId, radiusId, { skipRecompute: true, skipHistory: true });
           if (!res.ok || !res.circleId) throw new Error(res.message ?? "圆创建失败");
           circleIds.push(res.circleId);
         }
@@ -1737,7 +1889,7 @@ export const useGeometryStore = defineStore("geometry", {
             );
           }
           if (entities.length >= 2) {
-            const rid = this.addManualRelation(rel.type as RelationType, entities);
+            const rid = this.addManualRelation(rel.type as RelationType, entities, { skipHistory: true });
             relationIds.push(rid);
           }
         }
@@ -1778,18 +1930,20 @@ export const useGeometryStore = defineStore("geometry", {
     createCompositeFromPointIds(
       pointIds: string[],
       label: string = "组合图形",
-      options?: { ownedPointIds?: string[] }
+      options?: { ownedPointIds?: string[]; skipHistory?: boolean }
     ): StorageResult {
       if (!Array.isArray(pointIds) || pointIds.length < 3) {
         return { ok: false, message: "至少需要 3 个点" };
       }
 
       try {
+        this.pushHistorySnapshot(options);
+
         const segmentIds: string[] = [];
         for (let i = 0; i < pointIds.length; i++) {
           const a = pointIds[i];
           const b = pointIds[(i + 1) % pointIds.length];
-          const segRes = this.addSegmentBetweenPoints(a, b);
+          const segRes = this.addSegmentBetweenPoints(a, b, { skipHistory: true });
           if (!segRes.ok || !segRes.segmentId) {
             throw new Error(segRes.message ?? "线段创建失败");
           }
@@ -1818,22 +1972,24 @@ export const useGeometryStore = defineStore("geometry", {
 
     appendSampleSceneForAI(): StorageResult {
       try {
-        const pA = this.addPointFromInput("-2", "0");
+        this.pushHistorySnapshot();
+
+        const pA = this.addPointFromInput("-2", "0", { skipHistory: true });
         if (!pA.ok || !pA.pointId) throw new Error(pA.message ?? "示例点 A 创建失败");
 
-        const pB = this.addPointFromInput("2", "0");
+        const pB = this.addPointFromInput("2", "0", { skipHistory: true });
         if (!pB.ok || !pB.pointId) throw new Error(pB.message ?? "示例点 B 创建失败");
 
-        const pC = this.addPointFromInput("0", "1.5");
+        const pC = this.addPointFromInput("0", "1.5", { skipHistory: true });
         if (!pC.ok || !pC.pointId) throw new Error(pC.message ?? "示例点 C 创建失败");
 
-        const sAB = this.addSegmentBetweenPoints(pA.pointId, pB.pointId);
+        const sAB = this.addSegmentBetweenPoints(pA.pointId, pB.pointId, { skipHistory: true });
         if (!sAB.ok) throw new Error(sAB.message ?? "示例线段 AB 创建失败");
 
-        const sAC = this.addSegmentBetweenPoints(pA.pointId, pC.pointId);
+        const sAC = this.addSegmentBetweenPoints(pA.pointId, pC.pointId, { skipHistory: true });
         if (!sAC.ok) throw new Error(sAC.message ?? "示例线段 AC 创建失败");
 
-        const sBC = this.addSegmentBetweenPoints(pB.pointId, pC.pointId);
+        const sBC = this.addSegmentBetweenPoints(pB.pointId, pC.pointId, { skipHistory: true });
         if (!sBC.ok) throw new Error(sBC.message ?? "示例线段 BC 创建失败");
 
         this.recomputeDeterministicRelations();
@@ -1918,6 +2074,8 @@ export const useGeometryStore = defineStore("geometry", {
     },
 
     applyAIRelations(rels: ExportRelation[]) {
+      this.pushHistorySnapshot();
+
       const strip = (ref: EntityRef) => ref.split(":")[1];
 
       const exists = (id: string) =>

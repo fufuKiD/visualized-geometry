@@ -111,6 +111,7 @@ type ShapeDragState = {
 };
 let pendingShapeDrag: ShapeDragState | null = null;
 let activeShapeDrag: ShapeDragState | null = null;
+let dragHistoryCaptured = false;
 
 const POINT_REUSE_TOLERANCE_PX = 14;
 const DRAG_THRESHOLD_PX = 6;
@@ -327,6 +328,7 @@ function clearDragState() {
   isDraggingPoint = false;
   pendingShapeDrag = null;
   activeShapeDrag = null;
+  dragHistoryCaptured = false;
 }
 
 function collectShapePointIds(kind: ShapeDragKind, shapeId: string): string[] {
@@ -906,6 +908,10 @@ function onPointerMove(evt: PointerEvent) {
     if (!isDraggingPoint && dist >= DRAG_THRESHOLD_PX) {
       isDraggingPoint = true;
       draggingPointId = pendingDragCandidateId;
+      if (!dragHistoryCaptured) {
+        geometryStore.pushHistorySnapshot();
+        dragHistoryCaptured = true;
+      }
     }
   }
 
@@ -915,13 +921,17 @@ function onPointerMove(evt: PointerEvent) {
     const dist = Math.hypot(dx, dy);
     if (!activeShapeDrag && dist >= DRAG_THRESHOLD_PX) {
       activeShapeDrag = pendingShapeDrag;
+      if (!dragHistoryCaptured) {
+        geometryStore.pushHistorySnapshot();
+        dragHistoryCaptured = true;
+      }
     }
   }
 
   if (isDraggingPoint && draggingPointId) {
     const snap = findSnapTarget(screenPos);
     const worldPos = snap ? snap.world : screenToWorld(viewState, screenPos);
-    geometryStore.updatePointPosition(draggingPointId, worldPos.x, worldPos.y);
+    geometryStore.updatePointPosition(draggingPointId, worldPos.x, worldPos.y, { skipHistory: true });
     if (snap) {
       snapPreviewScreen = snap.screen;
       snapPreviewKind = snap.kind;
@@ -941,7 +951,7 @@ function onPointerMove(evt: PointerEvent) {
     for (const pid of activeShapeDrag.pointIds) {
       const base = activeShapeDrag.startWorldById[pid];
       if (!base) continue;
-      geometryStore.updatePointPosition(pid, base.x + dx, base.y + dy);
+      geometryStore.updatePointPosition(pid, base.x + dx, base.y + dy, { skipHistory: true });
     }
 
     clearSnapPreview();
