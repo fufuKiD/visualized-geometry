@@ -9,6 +9,7 @@ from .config import settings
 from .routes import auth, storage
 from .schemas import ErrorEnvelope
 from .deps import init_db
+from .logging_utils import setup_logging, gen_request_id
 
 
 class SecurityHeadersMiddleware(BaseHTTPMiddleware):
@@ -21,11 +22,23 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
         return response
 
 
+class RequestContextMiddleware(BaseHTTPMiddleware):
+    async def dispatch(self, request: Request, call_next):
+        request.state.request_id = gen_request_id()
+        request.state.client_ip = request.client.host if request.client else None
+        request.state.user_agent = request.headers.get("user-agent")
+        response = await call_next(request)
+        response.headers.setdefault("X-Request-Id", request.state.request_id)
+        return response
+
+
 def create_app() -> FastAPI:
     app = FastAPI(title="Visualized Geometry API", version="1.0.0")
+    setup_logging()
 
     app.add_middleware(GZipMiddleware, minimum_size=500)
     app.add_middleware(SecurityHeadersMiddleware)
+    app.add_middleware(RequestContextMiddleware)
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_origins,

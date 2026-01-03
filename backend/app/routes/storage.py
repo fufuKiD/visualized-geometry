@@ -20,6 +20,7 @@ from ..config import settings
 from ..deps import get_session
 from ..models import Save
 from ..auth_deps import get_current_user
+from ..logging_utils import audit
 
 router = APIRouter(prefix="/storage", tags=["storage"])
 
@@ -115,6 +116,14 @@ async def create_save(
     )
     session.add(save)
     await session.commit()
+    audit(
+        "storage.create",
+        "ok",
+        userId=current_user.id,
+        resourceId=save.id,
+        size=size,
+        checksum=body.checksum,
+    )
     return ResponseEnvelope(ok=True, data={"id": save.id, "updatedAt": now.isoformat() + "Z"})
 
 
@@ -187,6 +196,14 @@ async def update_save(
     save.client_id = body.clientId
     save.updated_at = datetime.utcnow()
     await session.commit()
+    audit(
+        "storage.update",
+        "ok",
+        userId=current_user.id,
+        resourceId=save.id,
+        size=size,
+        checksum=body.checksum,
+    )
     return ResponseEnvelope(ok=True, data={"id": save.id, "updatedAt": save.updated_at.isoformat() + "Z"})
 
 
@@ -205,4 +222,5 @@ async def delete_save(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="NOT_FOUND")
     await session.delete(save)
     await session.commit()
+    audit("storage.delete", "ok", userId=current_user.id, resourceId=save_id)
     return {"ok": True}
