@@ -1,0 +1,101 @@
+import json
+from app.schemas import SaveCreateRequest
+
+
+def _login(client):
+    res = client.post(
+        "/auth/login",
+        json={"username": "demo", "password": "demo"},
+    )
+    assert res.status_code == 200
+    data = res.json()
+    assert data["ok"] is True
+    access = data["data"]["accessToken"]
+    csrf = res.headers.get("X-CSRF-Token")
+    cookies = res.cookies
+    return access, csrf, cookies
+
+
+def test_auth_flow_login_refresh_me(client):
+    access, csrf, cookies = _login(client)
+
+    # refresh
+    res = client.post(
+        "/auth/refresh",
+        headers={"X-CSRF-Token": csrf},
+        cookies=cookies,
+    )
+    assert res.status_code == 200
+    data = res.json()
+    assert data["ok"] is True
+    new_access = data["data"]["accessToken"]
+
+    # me with latest token
+    res = client.get(
+        "/auth/me",
+        headers={"Authorization": f"Bearer {new_access}"},
+    )
+    assert res.status_code == 200
+    me = res.json()["data"]
+    assert me["id"] == "user-1"
+
+
+def test_storage_crud(client):
+    access, csrf, cookies = _login(client)
+    headers = {
+        "Authorization": f"Bearer {access}",
+        "Idempotency-Key": "ikey-1",
+        "Content-Type": "application/json",
+    }
+
+    scene = {
+        "version": "VG_SCENE_V1",
+        "points": [
+            {"id": "P1", "label": "A", "xExpr": "0", "yExpr": "0", "xValue": 0, "yValue": 0},
+            {"id": "P2", "label": "B", "xExpr": "1", "yExpr": "0", "xValue": 1, "yValue": 0},
+        ],
+        "segments": [{"id": "S1", "p1Id": "P1", "p2Id": "P2", "label": "AB"}],
+        "circles": [],
+        "relations": [
+            {"id": "R1", "type": "collinear", "entities": ["point:P1", "point:P2"]}
+        ],
+        "composites": [],
+    }
+
+    # create
+    res = client.post(
+        "/storage/saves",
+        headers=headers,
+        json={"name": "case1", "sceneJson": scene, "version": 0, "clientId": "cid-1"},
+    )
+    assert res.status_code == 200
+    save_id = res.json()["data"]["id"]
+
+    # list
+    res = client.get("/storage/saves", headers={"Authorization": f"Bearer {access}"})
+    assert res.status_code == 200
+    items = res.json()["data"]["items"]
+    assert any(i["id"] == save_id for i in items)
+
+    # get detail
+    res = client.get(f"/storage/saves/{save_id}", headers={"Authorization": f"Bearer {access}"})
+    assert res.status_code == 200
+    detail = res.json()["data"]
+    assert detail["name"] == "case1"
+
+    # update
+    headers_update = {
+        "Authorization": f"Bearer {access}",
+        "Idempotency-Key": "ikey-2",
+        "Content-Type": "application/json",
+    }
+    res = client.put(
+        f"/storage/saves/{save_id}",
+        headers=headers_update,
+        json={"name": "case1-upd", "sceneJson": scene, "version": 1, "clientId": "cid-1", "expectedVersion": 0},
+    )
+    assert res.status_code == 200
+
+    # delete
+    res = client.delete(f"/storage/saves/{save_id}", headers={"Authorization": f"Bearer {access}"})
+    assert res.status_code == 200

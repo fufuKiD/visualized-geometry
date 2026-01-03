@@ -27,12 +27,13 @@ async def login(body: LoginRequest, response: Response):
     access_token = create_access_token(user.id)
     refresh_jti = str(uuid4())
     refresh_token = create_refresh_token(user.id, refresh_jti)
+    cookie_secure = settings.app_env == "prod"
 
     response.set_cookie(
         key="refresh_token",
         value=refresh_token,
         httponly=True,
-        secure=True,
+        secure=cookie_secure,
         samesite="lax",
         max_age=settings.refresh_ttl_seconds,
         path="/auth/refresh",
@@ -70,11 +71,12 @@ async def refresh(request: Request, response: Response):
     new_jti = str(uuid4())
     access_token = create_access_token(sub)
     new_refresh = create_refresh_token(sub, new_jti)
+    cookie_secure = settings.app_env == "prod"
     response.set_cookie(
         key="refresh_token",
         value=new_refresh,
         httponly=True,
-        secure=True,
+        secure=cookie_secure,
         samesite="lax",
         max_age=settings.refresh_ttl_seconds,
         path="/auth/refresh",

@@ -5,7 +5,7 @@ from pydantic import BaseModel, Field
 T = TypeVar("T")
 
 
-class ResponseEnvelope(Generic[T], BaseModel):
+class ResponseEnvelope(BaseModel, Generic[T]):
     ok: bool = True
     data: Optional[T] = None
 

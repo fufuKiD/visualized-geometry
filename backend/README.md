@@ -15,6 +15,7 @@
 - `app/logging_utils.py`：结构化日志/audit 帮助，requestId 生成。
 - `.env.example`：配置样例。
 - `requirements.txt`：依赖列表。
+- `tests/`：pytest 用例（auth 流程、storage CRUD）。
 
 ## 本地运行（开发）
 ```bash
@@ -23,6 +24,12 @@ python -m venv .venv
 source .venv/bin/activate  # Windows: .venv\\Scripts\\activate
 pip install -r requirements.txt
 uvicorn app.main:app --reload --port 8000
+```
+
+## 运行测试
+```bash
+cd backend
+pytest
 ```
 
 ## 认证链路说明（当前实现）
