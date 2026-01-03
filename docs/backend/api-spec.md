@@ -206,6 +206,11 @@ Access Token 建议 15–30 分钟有效；Refresh 30 天。服务端存储 refr
 - `DELETE /storage/saves/{id}`
   - 成功 200：`{ ok: true }`；失败：404 `NOT_FOUND`。
 
+当前实现说明（dev）：
+- 数据库使用 SQLite（见 `.env.example` 的 `DATABASE_URL`）；cursor 暂用 offset 字符串，后续可升级为基于时间戳/ID 的游标。
+- Idempotency-Key 已要求必填，但尚未持久化存储，后续接 Redis/网关实现幂等复用；现在仅校验存在性。
+- 用户鉴权仍为 stub（从 access token 的 sub 构造用户）；login 仍为 demo 账号，后续接真实用户库。
+
 ### 响应示例
 成功：
 ```json

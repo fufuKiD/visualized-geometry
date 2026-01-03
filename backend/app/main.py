@@ -8,6 +8,7 @@ from starlette import status
 from .config import settings
 from .routes import auth, storage
 from .schemas import ErrorEnvelope
+from .deps import init_db
 
 
 class SecurityHeadersMiddleware(BaseHTTPMiddleware):
@@ -49,6 +50,10 @@ def create_app() -> FastAPI:
 
     app.include_router(auth.router)
     app.include_router(storage.router)
+
+    @app.on_event("startup")
+    async def _startup():
+        await init_db()
 
     @app.get("/health")
     async def health():
