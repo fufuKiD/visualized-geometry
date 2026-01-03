@@ -207,10 +207,11 @@ Access Token 建议 15–30 分钟有效；Refresh 30 天。服务端存储 refr
   - 成功 200：`{ ok: true }`；失败：404 `NOT_FOUND`。
 
 当前实现说明（dev）：
-- 数据库使用 SQLite（见 `.env.example` 的 `DATABASE_URL`）；cursor 暂用 offset 字符串，后续可升级为基于时间戳/ID 的游标。
+- 数据库使用 SQLite（见 `.env.example` 的 `DATABASE_URL`）；存储列表 cursor 已为稳定 keyset（`updatedAt desc, id desc`，base64url 编码 `updatedAt|id`）。
 - Idempotency-Key 已接入 Redis（如不可用则回退内存，TTL 24h），同一用户+方法+路径+key：首个请求保存 fingerprint+响应，重放返回首个响应，body 变化返回 409 `IDEMPOTENT_MISMATCH`；DELETE 亦要求 Idempotency-Key。
 - 登录/刷新与存储写接口已加基础限流（Redis 优先，回退内存；登录 IP/用户名 5/min、刷新 IP 20/min、写接口 IP 60/min + 用户 120/min），超限返回 429 并附 `Retry-After`。
 - 用户鉴权仍为 stub（从 access token 的 sub 构造用户）；login 仍为 demo 账号，后续接真实用户库。
+- 时间戳全部为 UTC aware（`...Z`），响应沿用同一格式；refresh 响应头会刷新 `X-CSRF-Token`。
 
 ### 响应示例
 成功：
