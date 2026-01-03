@@ -1,6 +1,8 @@
 import time
+import hmac
+import hashlib
 from typing import Any, Dict
-from jose import jwt
+from jose import jwt, JWTError
 from passlib.context import CryptContext
 from .config import settings
 
@@ -40,3 +42,14 @@ def create_refresh_token(sub: str, jti: str) -> str:
 
 def decode_token(token: str) -> Dict[str, Any]:
     return jwt.decode(token, settings.jwt_secret, algorithms=[settings.jwt_alg])
+
+
+def csrf_for_jti(jti: str) -> str:
+    msg = jti.encode("utf-8")
+    key = settings.csrf_secret.encode("utf-8")
+    return hmac.new(key, msg, hashlib.sha256).hexdigest()
+
+
+def verify_csrf(jti: str, provided: str) -> bool:
+    expected = csrf_for_jti(jti)
+    return hmac.compare_digest(expected, provided)

@@ -303,3 +303,26 @@ Access Token 建议 15–30 分钟有效；Refresh 30 天。服务端存储 refr
 - 提供 OpenAPI 文档与示例 curl；前端可用 swagger JSON 生成 client
 - 编写契约测试覆盖 happy path 与错误分支；本地/CI 运行 pytest
 - 发布后开启试用环境压测与安全测试（限流、CSRF、SQL 注入、越权）
+
+## 前端对接要点与示例
+- 登录：`POST /auth/login`，成功后从响应头读取 `X-CSRF-Token`，后续 refresh 时作为请求头；Access Token 作为 Bearer。demo 账号：`demo/demo`（仅开发）。
+- 刷新：`POST /auth/refresh`，需要 refresh cookie + `X-CSRF-Token` 头；返回新的 accessToken，响应头会下发新的 CSRF，需覆盖旧值。
+- me：`GET /auth/me`，携带 Bearer access token 校验登录态。
+- 写操作（存储）：调用前生成 `Idempotency-Key`（如 uuid），放在请求头，避免重复点击；校验错误码 409/413/429 等。
+- 场景体积：`sceneJson` 原文上限 1MB，超过返回 413。
+
+示例 curl（登录 -> 刷新 -> 获取 me）：
+
+```bash
+curl -i -X POST http://localhost:8000/auth/login \
+  -H "Content-Type: application/json" \
+  -d '{"username":"demo","password":"demo"}'
+
+# 假设响应头里有 X-CSRF-Token: <csrf>
+curl -i -X POST http://localhost:8000/auth/refresh \
+  -H "X-CSRF-Token: <csrf>" \
+  --cookie "refresh_token=<refresh-from-set-cookie>"
+
+curl -i http://localhost:8000/auth/me \
+  -H "Authorization: Bearer <accessToken>"
+```
