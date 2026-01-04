@@ -2,6 +2,7 @@
 export const MAX_SCENE_BYTES = 1_048_576;
 
 const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL ?? "/api").replace(/\/$/, "");
+const REQUEST_TIMEOUT_MS = 15_000;
 const AUTH_STORAGE_KEY = "vg:auth:v1";
 
 export function getApiBaseUrl(): string {
@@ -228,13 +229,36 @@ async function apiRequest<T>(path: string, options: RequestOptions = {}): Promis
     if (opts.csrf && csrfToken) headers["X-CSRF-Token"] = csrfToken;
     if (opts.idempotencyKey) headers["Idempotency-Key"] = opts.idempotencyKey;
 
-    const res = await fetch(buildUrl(path), {
-      method: opts.method ?? "GET",
-      headers,
-      credentials: "include",
-      body: toJsonBody(opts.body),
-      signal: opts.signal,
-    });
+    const controller = new AbortController();
+    const abortTimer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+    if (opts.signal) {
+      if (opts.signal.aborted) controller.abort();
+      else opts.signal.addEventListener("abort", () => controller.abort(), { once: true });
+    }
+
+    let res: Response;
+    try {
+      res = await fetch(buildUrl(path), {
+        method: opts.method ?? "GET",
+        headers,
+        credentials: "include",
+        body: toJsonBody(opts.body),
+        signal: controller.signal,
+      });
+    } catch (err: any) {
+      clearTimeout(abortTimer);
+      const isAbort = err?.name === "AbortError";
+      const message = opts.signal?.aborted
+        ? "请求已取消"
+        : isAbort
+          ? "请求超时，请检查后端服务是否可用"
+          : err instanceof Error
+            ? err.message
+            : "网络请求失败，请稍后再试";
+      return { ok: false, status: 0, code: isAbort ? "REQUEST_TIMEOUT" : "NETWORK_ERROR", message } as ApiError;
+    } finally {
+      clearTimeout(abortTimer);
+    }
 
     const csrfFromHeader = res.headers.get("X-CSRF-Token");
     let parsed: any = null;
