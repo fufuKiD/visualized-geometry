@@ -1,56 +1,22 @@
 // src/ai/reasoner.ts
-import type {
-  ReasoningRequestV1,
-  ReasoningResultV1,
-  EntityRef,
-  ExportRelation,
-} from "./contracts";
-import { parseReasoningResultV1 } from "./contracts";
+import type { ReasoningRequestV1, ReasoningResultV1, EntityRef, ExportRelation } from "./contracts";
+import { askAI, getApiBaseUrl } from "@/api/backend";
 
 const DEFAULT_TIMEOUT_MS = 8000;
-const DEFAULT_API_PATH = "/api/reason";
 const DEFAULT_MAX_RETRY = 1;
 
 export type ApiConfig = {
-  endpoint?: string;
-  timeoutMs: number;
-  maxRetry: number;
-  allowMockFallback: boolean;
+  maxRetry?: number;
+  allowMockFallback?: boolean;
 };
 
 export type ReasonerRuntimeInfo = {
-  endpoint?: string;
+  endpoint: string | null;
   allowMockFallback: boolean;
   mode: "api-only" | "api-with-fallback" | "mock-only";
   timeoutMs: number;
   maxRetry: number;
 };
-
-function parseBool(raw: any, fallback: boolean): boolean {
-  if (typeof raw === "boolean") return raw;
-  if (typeof raw === "string") {
-    const lowered = raw.toLowerCase();
-    if (["true", "1", "yes", "on"].includes(lowered)) return true;
-    if (["false", "0", "no", "off"].includes(lowered)) return false;
-  }
-  return fallback;
-}
-
-function resolveEndpoint(env: Record<string, any>): string | undefined {
-  const explicit = env.VITE_REASON_API_URL as string | undefined;
-  if (explicit && explicit.trim().length > 0) return explicit.trim();
-
-  const base = env.VITE_REASON_API_BASE_URL as string | undefined;
-  if (!base || base.trim().length === 0) return undefined;
-
-  const path = (env.VITE_REASON_API_PATH as string | undefined) || DEFAULT_API_PATH;
-  try {
-    // URL() 会自动处理双斜杠问题
-    return new URL(path, base).toString();
-  } catch {
-    return undefined;
-  }
-}
 
 export class ReasonerApiError extends Error {
   status?: number;
@@ -59,53 +25,16 @@ export class ReasonerApiError extends Error {
   endpoint?: string;
 }
 
-export function getApiConfig(): ApiConfig {
-  // 优先 import.meta.env，其次仅在存在时回退 process.env（避免浏览器无 process 时报错）
-  const env = (
-    (typeof import.meta !== "undefined" ? (import.meta as any)?.env : undefined) ??
-    (typeof process !== "undefined" ? (process as any).env : undefined) ??
-    {}
-  ) as Record<string, any>;
-
-  const timeoutRaw = env.VITE_REASON_API_TIMEOUT_MS as string | number | undefined;
-  const timeout = Number(timeoutRaw);
-  const maxRetryRaw = env.VITE_REASON_API_MAX_RETRY as string | number | undefined;
-  const parsedRetry = Number(maxRetryRaw);
-
+export function getReasonerRuntimeInfo(opts?: Partial<ApiConfig>): ReasonerRuntimeInfo {
+  const allowMockFallback = opts?.allowMockFallback ?? true;
+  const maxRetry = opts?.maxRetry ?? DEFAULT_MAX_RETRY;
   return {
-    endpoint: resolveEndpoint(env),
-    timeoutMs: Number.isFinite(timeout) ? timeout : DEFAULT_TIMEOUT_MS,
-    maxRetry: Number.isFinite(parsedRetry) && parsedRetry > 0 ? parsedRetry : DEFAULT_MAX_RETRY,
-    allowMockFallback: parseBool(env.VITE_REASON_ALLOW_MOCK_FALLBACK, true),
+    endpoint: `${getApiBaseUrl()}/ai/ask`,
+    allowMockFallback,
+    mode: allowMockFallback ? "api-with-fallback" : "api-only",
+    timeoutMs: DEFAULT_TIMEOUT_MS,
+    maxRetry,
   };
-}
-
-export function getReasonerRuntimeInfo(): ReasonerRuntimeInfo {
-  const cfg = getApiConfig();
-  const mode: ReasonerRuntimeInfo["mode"] = cfg.endpoint
-    ? cfg.allowMockFallback
-      ? "api-with-fallback"
-      : "api-only"
-    : "mock-only";
-
-  return {
-    endpoint: cfg.endpoint,
-    allowMockFallback: cfg.allowMockFallback,
-    mode,
-    timeoutMs: cfg.timeoutMs,
-    maxRetry: cfg.maxRetry,
-  };
-}
-
-async function fetchWithTimeout(url: string, init: RequestInit, timeoutMs: number) {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
-  try {
-    const resp = await fetch(url, { ...init, signal: controller.signal });
-    return resp;
-  } finally {
-    clearTimeout(timer);
-  }
 }
 
 // mock：先把 FR8 主链路跑通（UI/store接入前也能用）
@@ -138,46 +67,45 @@ export async function runReasoningMock(req: ReasoningRequestV1): Promise<Reasoni
   };
 }
 
-// 真实 API：符合 NFR8（前端不存 key）
-// 你需要自己实现后端 /api/reason
-export async function runReasoningViaApi(
+function toReasoningResultFromAi(content: string, truncated?: boolean | null, model?: string | null): ReasoningResultV1 {
+  const steps = content
+    .split(/\r?\n+/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+  return {
+    version: "VG_REASON_RES_V1",
+    steps: steps.length > 0 ? steps : [content],
+    newRelations: [],
+    properties: [],
+    warnings: [
+      ...(truncated ? ["提示已截断，后端按上限截断输入"] : []),
+      ...(model ? [`模型: ${model}`] : []),
+    ].filter(Boolean),
+  };
+}
+
+async function runReasoningViaBackend(
   req: ReasoningRequestV1,
   config?: Partial<ApiConfig>
 ): Promise<ReasoningResultV1> {
-  const merged = { ...getApiConfig(), ...config } satisfies ApiConfig;
-  const { endpoint, timeoutMs, maxRetry } = merged;
-  if (!endpoint) {
-    throw new Error("未配置 VITE_REASON_API_URL 或 VITE_REASON_API_BASE_URL，无法调用推理接口");
-  }
+  const maxRetry = config?.maxRetry ?? DEFAULT_MAX_RETRY;
+  const endpoint = `${getApiBaseUrl()}/ai/ask`;
+  let lastError: any = null;
 
-  let lastError: any;
   for (let attempt = 1; attempt <= maxRetry; attempt++) {
     try {
-      const resp = await fetchWithTimeout(endpoint, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(req),
-      }, timeoutMs);
-
-      if (!resp.ok) {
-        let bodySnippet = "";
-        try {
-          bodySnippet = (await resp.text()).slice(0, 200);
-        } catch {
-          // ignore body read errors
-        }
-        const err = new ReasonerApiError(
-          `推理接口返回异常: ${resp.status} ${resp.statusText}${bodySnippet ? ` | body: ${bodySnippet}` : ""}`
-        );
-        err.status = resp.status;
-        err.statusText = resp.statusText;
-        err.bodySnippet = bodySnippet;
+      const res = await askAI({
+        prompt: req.question ?? "请基于场景进行几何推理并给出步骤",
+        context: JSON.stringify(req.scene),
+        mode: "reason",
+      });
+      if (!res.ok) {
+        const err = new ReasonerApiError(res.message || "推理接口返回错误");
+        err.status = res.status;
         err.endpoint = endpoint;
         throw err;
       }
-
-      const json = await resp.json();
-      return parseReasoningResultV1(json);
+      return toReasoningResultFromAi(res.data.content, res.data.truncated, res.data.model ?? undefined);
     } catch (err: any) {
       lastError = err;
       if (attempt >= maxRetry) break;
@@ -188,24 +116,17 @@ export async function runReasoningViaApi(
 }
 
 /**
- * 统一的推理入口：优先真实 API，失败时回退到 mock，并添加警告。
+ * 统一的推理入口：优先后端 API（带鉴权），失败时回退到 mock，并添加警告。
  */
 export async function runReasoningWithFallback(
   req: ReasoningRequestV1,
   opts?: Partial<ApiConfig>
 ): Promise<ReasoningResultV1> {
-  const merged = { ...getApiConfig(), ...opts } satisfies ApiConfig;
-  const { endpoint, allowMockFallback } = merged;
-
-  if (!endpoint) {
-    if (!allowMockFallback) {
-      throw new Error("未配置推理接口地址，且已禁用 mock 回退");
-    }
-    return runReasoningMock(req);
-  }
+  const allowMockFallback = opts?.allowMockFallback ?? true;
+  const maxRetry = opts?.maxRetry ?? DEFAULT_MAX_RETRY;
 
   try {
-    return await runReasoningViaApi(req, merged);
+    return await runReasoningViaBackend(req, { maxRetry });
   } catch (err: any) {
     if (!allowMockFallback) throw err;
 

@@ -74,6 +74,18 @@ export interface SaveUpsertBody {
   expectedVersion?: number;
 }
 
+export interface AiAskRequest {
+  prompt: string;
+  context?: string | null;
+  mode?: string | null;
+}
+
+export interface AiAskResponse {
+  content: string;
+  model?: string | null;
+  truncated?: boolean | null;
+}
+
 function persistAuthTokens(tokens: { accessToken: string | null; csrfToken: string | null }) {
   try {
     localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(tokens));
@@ -284,6 +296,10 @@ async function refreshAccessToken(): Promise<boolean> {
   });
 
   return refreshPromise;
+}
+
+export function askAI(body: AiAskRequest): Promise<ApiResult<AiAskResponse>> {
+  return apiRequest<AiAskResponse>("/ai/ask", { method: "POST", auth: true, body });
 }
 
 export async function loginApi(payload: { username: string; password: string }): Promise<ApiResult<LoginResponse>> {

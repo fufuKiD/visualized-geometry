@@ -1,6 +1,14 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach, Mock } from "vitest";
 import { runReasoningWithFallback } from "@/ai/reasoner";
 import type { ReasoningRequestV1 } from "@/ai/contracts";
+import { askAI, getApiBaseUrl } from "@/api/backend";
+
+vi.mock("@/api/backend", () => {
+  return {
+    askAI: vi.fn(),
+    getApiBaseUrl: vi.fn(() => "https://api.example.com"),
+  };
+});
 
 const baseReq: ReasoningRequestV1 = {
   version: "VG_REASON_REQ_V1",
@@ -15,22 +23,6 @@ const baseReq: ReasoningRequestV1 = {
   question: "demo",
 };
 
-function setEnv(url?: string, timeout?: string) {
-  (import.meta as any).env = {
-    ...(import.meta as any).env,
-    VITE_REASON_API_URL: url,
-    VITE_REASON_API_TIMEOUT_MS: timeout,
-  };
-
-  // 让非 Vite 环境（或代码回退到 process.env）也能读到
-  if (url !== undefined) {
-    process.env.VITE_REASON_API_URL = url;
-  }
-  if (timeout !== undefined) {
-    process.env.VITE_REASON_API_TIMEOUT_MS = timeout;
-  }
-}
-
 describe("runReasoningWithFallback", () => {
   beforeEach(() => {
     vi.restoreAllMocks();
@@ -41,36 +33,27 @@ describe("runReasoningWithFallback", () => {
   });
 
   it("uses API when configured and succeeds", async () => {
-    setEnv("https://api.example.com/reason", "5000");
-
-    const mockResp = {
-      version: "VG_REASON_RES_V1",
-      steps: ["ok"],
-      newRelations: [],
-    };
-
-    const fetchMock = vi.fn().mockResolvedValue({
+    const askAIMock = askAI as unknown as Mock;
+    askAIMock.mockResolvedValue({
       ok: true,
       status: 200,
-      statusText: "OK",
-      json: () => Promise.resolve(mockResp),
+      data: { content: "ok", model: "test-model", truncated: false },
     });
-    vi.stubGlobal("fetch", fetchMock as any);
 
     const result = await runReasoningWithFallback(baseReq);
     expect(result.steps).toEqual(["ok"]);
-    expect(result.warnings ?? []).toHaveLength(0);
-    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(result.warnings ?? []).toContain("模型: test-model");
+    expect(askAIMock).toHaveBeenCalledTimes(1);
+    expect((getApiBaseUrl as unknown as Mock)).toHaveBeenCalled();
   });
 
   it("falls back to mock when API fails", async () => {
-    setEnv("https://api.example.com/reason", "10");
-
-    const fetchMock = vi.fn().mockRejectedValue(new Error("network down"));
-    vi.stubGlobal("fetch", fetchMock as any);
+    const askAIMock = askAI as unknown as Mock;
+    askAIMock.mockRejectedValue(new Error("network down"));
 
     const result = await runReasoningWithFallback(baseReq);
     expect(result.steps.length).toBeGreaterThan(0);
     expect((result.warnings ?? []).some((w) => w.includes("回退"))).toBe(true);
+    expect(askAIMock).toHaveBeenCalled();
   });
 });
