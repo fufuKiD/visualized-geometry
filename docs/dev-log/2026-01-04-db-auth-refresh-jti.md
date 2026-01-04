@@ -15,3 +15,9 @@
 
 ## 后续
 - 继续完善迁移脚本与配置样例，补充更多登录/刷新异常用例测试。
+
+## 追加：DB 初始化与种子脚本（Step 3）
+- 新增 `python -m app.bootstrap` 一键初始化表并可选种子 demo 用户（默认用户名/密码均为 demo，可通过 `--demo-password` 覆盖，`--skip-seed` 可跳过）。
+- 连接串示例更新：`postgresql+asyncpg://user:pass@host:5432/dbname?sslmode=require&channel_binding=require`，对齐 Neon 需求。
+- `.env.example` 保持 serverless Postgres 默认，提示 channel_binding 必填。
+- 后续：把 bootstrap 挂到 CI/部署前置钩子，增加基础迁移/种子验证用例。

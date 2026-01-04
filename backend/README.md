@@ -58,25 +58,21 @@ curl -i http://localhost:8000/auth/me \
 - 驱动：`asyncpg`（已加入 requirements）。
 
 ### 配置步骤（以 Neon 为例）
-1) 在 Neon 创建项目，获取连接串，记下 `user/pass/host/port/dbname`，保持 `sslmode=require`。
-2) 设置环境变量：`DATABASE_URL=postgresql+asyncpg://user:pass@host:5432/dbname?sslmode=require`。
+1) 在 Neon 创建项目，获取连接串，记下 `user/pass/host/port/dbname`，保持 `sslmode=require & channel_binding=require`。
+2) 设置环境变量：`DATABASE_URL=postgresql+asyncpg://user:pass@host:5432/dbname?sslmode=require&channel_binding=require`。
 3) 安装依赖（含 asyncpg）：
 ```bash
 cd backend
 pip install -r requirements.txt
 ```
-4) 初始化表：
+4) 初始化表并可选种子 demo 用户（默认用户名/密码均为 demo，可通过参数覆盖）：
 ```bash
-python -c "from app.deps import init_db; import asyncio; asyncio.run(init_db())"
-```
-5) 预置用户（生成密码哈希，再插入）：
-```bash
-python - <<'PY'
-from app.security import hash_password
-print(hash_password("your-password"))
-PY
-# 将输出的哈希写入下方 SQL（替换 <hash> 与 id/username/name）：
-# INSERT INTO user (id, username, name, password_hash) VALUES ('user-1','alice','Alice','<hash>');
+cd backend
+python -m app.bootstrap
+# 或自定义密码：
+python -m app.bootstrap --demo-password "your-demo-pass"
+# 跳过种子：
+python -m app.bootstrap --skip-seed
 ```
 
 ### 运行
@@ -92,7 +88,7 @@ pytest
 ```
 
 ## 下一步填充
-- 数据库初始化/迁移脚本与种子用户（替代手工 SQL）。
+- 数据库初始化/种子：已提供 `app.bootstrap`，后续接入 CI/部署前置钩子并补充迁移/种子验证用例。
 - 存储游标：已改为基于时间戳/ID 的稳定 cursor，后续补充前端对接说明。
 - 鉴权中间件：解析 Bearer，注入用户；未登录返回 401，错误码对齐规范。
 - 审计日志与脱敏：登录/保存/删除写审计，避免打印敏感信息。
