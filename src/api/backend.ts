@@ -18,7 +18,7 @@ const MAX_RETRY_AFTER_MS = 15_000;
 const DEFAULT_RETRY_AFTER_MS = 1_000;
 
 import type { ExportedSceneV1 } from "@/ai/contracts";
-export type ApiError = { ok: false; status: number; code: string; message: string };
+export type ApiError = { ok: false; status: number; code: string; message: string; retryAfterMs?: number | null };
 export type ApiSuccess<T> = { ok: true; status: number; data: T; csrfToken?: string | null };
 export type ApiResult<T> = ApiSuccess<T> | ApiError;
 
@@ -129,10 +129,10 @@ function buildUrl(path: string): string {
   return `${API_BASE_URL}${normalized}`;
 }
 
-function normalizeError(status: number, payload: any): ApiError {
+function normalizeError(status: number, payload: any, retryAfterMs?: number | null): ApiError {
   const code = payload?.code || `HTTP_${status}`;
   const message = payload?.message || "请求失败，请稍后再试";
-  return { ok: false, status, code, message };
+  return { ok: false, status, code, message, retryAfterMs };
 }
 
 function toJsonBody(body: unknown): string | undefined {
@@ -195,7 +195,8 @@ async function apiRequest<T>(path: string, options: RequestOptions = {}): Promis
           return attempt({ ...opts, skipAuthRefresh: true }, false, retryCount);
         }
       }
-      return normalizeError(res.status, parsed);
+      const retryAfterMs = res.status === 429 ? parseRetryAfter(res.headers.get("Retry-After")) : null;
+      return normalizeError(res.status, parsed, retryAfterMs);
     }
 
     applyCsrfFromHeader(csrfFromHeader);

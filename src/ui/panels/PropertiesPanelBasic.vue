@@ -647,6 +647,7 @@ import {
   makeIdempotencyKey,
   measureUtf8Bytes,
   MAX_SCENE_BYTES,
+  type ApiError,
 } from "@/api/backend";
 import { exportSceneV1 } from "@/ai/exportScene";
 
@@ -975,6 +976,28 @@ const saveMsgOk = ref(true);
 const copyHint = ref<string | null>(null);
 const codeTabDesc = computed(() => codeTabs.find((t) => t.key === codeTab.value)?.desc ?? "");
 
+function renderApiError(err: ApiError): string {
+  const retry = err.retryAfterMs;
+  switch (err.code) {
+    case "RATE_LIMITED":
+    case "HTTP_429":
+      return retry ? `触发限流，${Math.ceil(retry / 1000)} 秒后再试` : "触发限流，请稍后再试";
+    case "PAYLOAD_TOO_LARGE":
+    case "HTTP_413":
+      return "场景超出大小限制，请精简后再试";
+    case "IDEMPOTENT_MISMATCH":
+    case "VERSION_CONFLICT":
+    case "HTTP_409":
+      return "请求冲突，请稍后重试或更换 Idempotency-Key";
+    case "AUTH_INVALID":
+    case "AUTH_EXPIRED":
+    case "HTTP_401":
+      return "登录失效，请重新登录";
+    default:
+      return err.message || "请求失败，请稍后再试";
+  }
+}
+
 const sceneJson = computed(() => {
   const res = geometry.exportToJson(true);
   if (res.ok && res.json) return res.json;
@@ -1059,7 +1082,7 @@ async function refreshSaves() {
       const res = await listSavesApi();
       if (!res.ok) {
         saveMsgOk.value = false;
-        saveMsg.value = res.message;
+        saveMsg.value = renderApiError(res);
         return;
       }
       saves.value = (res.data.items ?? []).map((item) => {
@@ -1109,7 +1132,7 @@ async function onLoad(id: string) {
     const res = await getSaveApi(id);
     if (!res.ok) {
       saveMsgOk.value = false;
-      saveMsg.value = res.message ?? "云加载失败";
+      saveMsg.value = renderApiError(res);
       return;
     }
     const loadRes = geometry.loadFromExportedScene(res.data.sceneJson);
@@ -1154,7 +1177,7 @@ async function onCloudSave() {
 
     const res = await createSaveApi(body, makeIdempotencyKey());
     saveMsgOk.value = res.ok;
-    saveMsg.value = res.ok ? "已云保存" : (res.message ?? "云保存失败");
+    saveMsg.value = res.ok ? "已云保存" : renderApiError(res);
     if (res.ok) await refreshSaves();
   } finally {
     isSaving.value = false;
@@ -1178,7 +1201,7 @@ function onDeleteSave(id: string) {
     (async () => {
       const res = await deleteSaveApi(id, makeIdempotencyKey());
       saveMsgOk.value = res.ok;
-      saveMsg.value = res.ok ? "已删除云存档" : (res.message ?? "删除失败");
+      saveMsg.value = res.ok ? "已删除云存档" : renderApiError(res);
       refreshSaves();
     })();
     return;
