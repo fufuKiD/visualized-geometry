@@ -87,6 +87,22 @@ cd backend
 pytest
 ```
 
+### 预置用户与哈希
+- 直接用种子：`python -m app.bootstrap`（可用 `--demo-password` 覆盖默认密码）。
+- 自定义哈希：
+```bash
+cd backend
+python - <<'PY'
+from app.security import hash_password
+print(hash_password('your-password'))
+PY
+```
+	将输出写入数据库的 `password_hash` 字段即可。
+
+### CI/部署建议
+- 部署前：执行 `python -m app.bootstrap`（或迁移工具）确保表存在并可选种子。
+- 测试：CI 跑 `python -m pytest`，测试使用 sqlite+aiosqlite 与内存限流/refresh store，可快速验证认证/存储链路。
+
 ## 下一步填充
 - 数据库初始化/种子：已提供 `app.bootstrap`，后续接入 CI/部署前置钩子并补充迁移/种子验证用例。
 - 存储游标：已改为基于时间戳/ID 的稳定 cursor，后续补充前端对接说明。
