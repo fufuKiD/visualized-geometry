@@ -37,7 +37,7 @@ class IdempotencyStore:
         self._memory = _MemoryStore()
         self._redis_failed = False
 
-    async def _get_redis(self) -> Optional[redis.Redis]:
+    async def _get_redis(self) -> Optional["redis.Redis"]:
         if self._redis_failed:
             return None
         if self._redis is None:
