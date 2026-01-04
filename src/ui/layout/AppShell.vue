@@ -106,12 +106,39 @@
 
         <!-- 登录入口保持在最右侧 -->
         <div class="flex items-center ml-1">
-          <button
-            v-if="!auth.loggedIn"
-            type="button"
-            class="btn-ghost"
-            @click="handleLogin"
-          >登录</button>
+          <div v-if="!auth.loggedIn" class="relative" @keydown.esc.stop.prevent="loginFormOpen = false">
+            <button
+              type="button"
+              class="btn-ghost"
+              @click="toggleLoginForm"
+              :aria-expanded="loginFormOpen"
+            >登录</button>
+            <div
+              v-if="loginFormOpen"
+              class="absolute right-0 mt-2 w-72 rounded-lg border border-surface bg-surface shadow-lg z-50 overflow-hidden p-3 space-y-2"
+            >
+              <div class="text-[11px] text-secondary">登录后端</div>
+              <div class="text-[10px] text-secondary truncate" :title="backendBaseUrl">后端：{{ backendBaseUrl }}</div>
+              <label class="flex flex-col gap-1 text-xs text-secondary">
+                <span>用户名</span>
+                <input v-model="loginName" class="input" type="text" autocomplete="username" />
+              </label>
+              <label class="flex flex-col gap-1 text-xs text-secondary">
+                <span>密码</span>
+                <input v-model="loginPass" class="input" type="password" autocomplete="current-password" />
+              </label>
+              <div v-if="loginError" class="text-[11px] text-rose-400">{{ loginError }}</div>
+              <div class="flex items-center justify-end gap-2 text-xs">
+                <button type="button" class="btn-ghost px-2 py-1" @click="loginFormOpen = false">取消</button>
+                <button
+                  type="button"
+                  class="btn-primary px-3 py-1"
+                  :disabled="loginLoading"
+                  @click="handleLogin"
+                >{{ loginLoading ? "登录中" : "登录" }}</button>
+              </div>
+            </div>
+          </div>
 
           <div v-else class="relative" @keydown.esc.stop.prevent="closeUserMenu">
             <button
@@ -450,6 +477,11 @@ const authStatus = computed(() => ({
   loggedIn: auth.loggedIn,
   csrfReady: Boolean(auth.csrfToken),
 }));
+const loginFormOpen = ref(false);
+const loginName = ref("demo");
+const loginPass = ref("demo");
+const loginError = ref<string | null>(null);
+const loginLoading = ref(false);
 const userMenuOpen = ref(false);
 const userInitial = computed(() => {
   const name = auth.userName?.trim();
@@ -467,13 +499,23 @@ function applyTheme(theme: UITheme) {
 ui.setTheme(userPrefs.theme);
 applyTheme(userPrefs.theme);
 
-async function handleLogin() {
+function toggleLoginForm() {
+  loginFormOpen.value = !loginFormOpen.value;
   userMenuOpen.value = false;
-  const res = await auth.login();
+  loginError.value = null;
+}
+
+async function handleLogin() {
+  loginError.value = null;
+  loginLoading.value = true;
+  const res = await auth.login({ username: loginName.value, password: loginPass.value });
+  loginLoading.value = false;
   if (!res.ok) {
+    loginError.value = res.message;
     toast.error(`登录失败：${res.message}`);
     return;
   }
+  loginFormOpen.value = false;
   await auth.fetchMe();
 }
 
@@ -494,6 +536,13 @@ function toggleUserMenu() {
 function closeUserMenu() {
   userMenuOpen.value = false;
 }
+
+watch(
+  () => auth.loggedIn,
+  (ok) => {
+    if (ok) loginFormOpen.value = false;
+  }
+);
 
 function isTypingNow(): boolean {
   const el = document.activeElement as HTMLElement | null;
