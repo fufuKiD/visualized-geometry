@@ -27,6 +27,12 @@ class LoginRequest(BaseModel):
     password: str
 
 
+class RegisterRequest(BaseModel):
+    username: str
+    password: str
+    name: Optional[str] = None
+
+
 class LoginResponse(BaseModel):
     accessToken: str
     expiresIn: int

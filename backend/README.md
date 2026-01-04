@@ -33,6 +33,7 @@ pytest
 ```
 
 ## 认证链路说明（当前实现）
+- 注册：`POST /auth/register`，校验密码长度>=6，用户名唯一，创建用户后直接登录态（下发 accessToken + refresh cookie + CSRF）。
 - 登录：`POST /auth/login`，从 DB 按用户名查用户，校验密码哈希，返回 accessToken + refresh cookie，响应头附 `X-CSRF-Token`，允许的 refresh jti 落 session store（Redis 优先，内存回退）。
 - 刷新：`POST /auth/refresh`，需 refresh cookie + `X-CSRF-Token` 头；校验 JWT、CSRF、jti 已允许后旋转 refresh，并在响应头下发新的 CSRF；旧 jti 被吊销。
 - 获取用户：`GET /auth/me`，需 Bearer access token；从 DB 取用户，未命中即 401。
