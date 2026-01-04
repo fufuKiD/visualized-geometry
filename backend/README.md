@@ -108,7 +108,7 @@ PY
 - 数据库初始化/种子：已提供 `app.bootstrap`，后续接入 CI/部署前置钩子并补充迁移/种子验证用例。
 - 存储游标：已改为基于时间戳/ID 的稳定 cursor，后续补充前端对接说明。
 - 鉴权中间件：**已实现**（`app.auth_middleware.AuthMiddleware`，在 `app.main.create_app` 中注册），统一解析 Bearer、查库加载用户并注入 `request.state.user`，401/错误码对齐。
-- 审计日志与脱敏：登录/保存/删除写审计，避免打印敏感信息。
+- 审计日志与脱敏：**已实现**（`app.logging_utils.audit_req` 丰富 requestId/ip/UA；auth/storage 写路径均落审计），仍保持不打印敏感内容。
 - 部署：按 serverless 平台（Lambda/Workers）打包，并配置网关安全头/CORS/HTTPS。
 
 参阅 `docs/backend/api-spec.md` 获取接口与安全细节。
