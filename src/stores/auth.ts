@@ -6,6 +6,7 @@ import {
   meApi,
   refreshApi,
   setAuthTokens,
+  setAuthTokenSink,
 } from "@/api/backend";
 
 interface AuthState {
@@ -99,6 +100,13 @@ export const useAuthStore = defineStore("auth", {
         // ignore network errors on logout
       }
       this.clearSession();
+    },
+    bindBackendTokenSync() {
+      setAuthTokenSink(({ accessToken, csrfToken }) => {
+        this.token = accessToken;
+        this.csrfToken = csrfToken ?? null;
+        this.loggedIn = Boolean(accessToken);
+      });
     },
   },
 });

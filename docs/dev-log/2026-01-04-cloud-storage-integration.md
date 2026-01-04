@@ -15,10 +15,11 @@
 - 几何仓库新增从导出场景恢复的能力 [src/stores/geometry.ts](../../src/stores/geometry.ts)
   - `loadFromExportedScene` 将后端 `sceneJson` 重建到当前场景，并刷新 deterministic 关系。
 - 环境变量声明补充 `VITE_API_BASE_URL` [src/env.d.ts](../../src/env.d.ts)。
+- 全局提示与自动刷新
+  - 新增全局 toast 组件替换 window.alert，提示登录失败等：见 [src/stores/toast.ts](../../src/stores/toast.ts)、[src/ui/components/ToastHost.vue](../../src/ui/components/ToastHost.vue)、[src/ui/layout/AppShell.vue](../../src/ui/layout/AppShell.vue)。
+  - 后端客户端支持 401 自动 refresh + 重试，单次刷新防抖，并向 Auth store 同步 token：见 [src/api/backend.ts](../../src/api/backend.ts)、[src/stores/auth.ts](../../src/stores/auth.ts)。
 
 ## 已知未完成 / 下一步
-- 全局提示：仍使用 alert，需要用统一的 toast 组件替换。
-- 401 自动刷新：暂未实现自动刷新+重试；后续在 API 层封装。
 - 云列表分页：目前只取第一页；如需滚动加载可接入 nextCursor。
 
 ## 手动验证建议

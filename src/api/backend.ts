@@ -6,6 +6,9 @@ const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL ?? "/api").replace(/\/$/
 let accessToken: string | null = null;
 let csrfToken: string | null = null;
 
+type TokenSink = (tokens: { accessToken: string | null; csrfToken?: string | null }) => void;
+let tokenSink: TokenSink | null = null;
+
 import type { ExportedSceneV1 } from "@/ai/contracts";
 export type ApiError = { ok: false; status: number; code: string; message: string };
 export type ApiSuccess<T> = { ok: true; status: number; data: T; csrfToken?: string | null };
@@ -56,15 +59,22 @@ export interface SaveUpsertBody {
 
 export function setAccessToken(token: string | null) {
   accessToken = token ?? null;
+  if (tokenSink) tokenSink({ accessToken, csrfToken });
 }
 
 export function setCsrfToken(token: string | null) {
   csrfToken = token ?? null;
+  if (tokenSink) tokenSink({ accessToken, csrfToken });
 }
 
 export function setAuthTokens(tokens: { accessToken: string | null; csrfToken?: string | null }) {
-  setAccessToken(tokens.accessToken);
-  setCsrfToken(tokens.csrfToken ?? null);
+  accessToken = tokens.accessToken ?? null;
+  csrfToken = tokens.csrfToken ?? null;
+  if (tokenSink) tokenSink({ accessToken, csrfToken });
+}
+
+export function setAuthTokenSink(fn: TokenSink | null) {
+  tokenSink = fn;
 }
 
 export function clearAuthTokens() {
@@ -79,6 +89,7 @@ type RequestOptions = {
   csrf?: boolean;
   idempotencyKey?: string;
   signal?: AbortSignal;
+  skipAuthRefresh?: boolean;
 };
 
 function buildUrl(path: string): string {
@@ -110,39 +121,72 @@ export function measureUtf8Bytes(input: string): number {
 }
 
 async function apiRequest<T>(path: string, options: RequestOptions = {}): Promise<ApiResult<T>> {
-  const headers: Record<string, string> = {
-    Accept: "application/json",
+  const attempt = async (opts: RequestOptions, allowRefresh: boolean): Promise<ApiResult<T>> => {
+    const headers: Record<string, string> = {
+      Accept: "application/json",
+    };
+
+    if (opts.body !== undefined) headers["Content-Type"] = "application/json";
+    if (opts.auth && accessToken) headers.Authorization = `Bearer ${accessToken}`;
+    if (opts.csrf && csrfToken) headers["X-CSRF-Token"] = csrfToken;
+    if (opts.idempotencyKey) headers["Idempotency-Key"] = opts.idempotencyKey;
+
+    const res = await fetch(buildUrl(path), {
+      method: opts.method ?? "GET",
+      headers,
+      credentials: "include",
+      body: toJsonBody(opts.body),
+      signal: opts.signal,
+    });
+
+    const csrfFromHeader = res.headers.get("X-CSRF-Token");
+    let parsed: any = null;
+    try {
+      parsed = await res.json();
+    } catch {
+      parsed = null;
+    }
+
+    const isAuthError = res.status === 401 || parsed?.code === "AUTH_EXPIRED" || parsed?.code === "AUTH_INVALID";
+
+    if (!res.ok || parsed?.ok === false) {
+      if (isAuthError && opts.auth && allowRefresh && !opts.skipAuthRefresh) {
+        const refreshed = await refreshAccessToken();
+        if (refreshed) {
+          return attempt({ ...opts, skipAuthRefresh: true }, false);
+        }
+      }
+      return normalizeError(res.status, parsed);
+    }
+
+    if (parsed?.ok === true && parsed.data !== undefined) {
+      return { ok: true, status: res.status, data: parsed.data as T, csrfToken: csrfFromHeader };
+    }
+
+    return { ok: true, status: res.status, data: parsed as T, csrfToken: csrfFromHeader };
   };
 
-  if (options.body !== undefined) headers["Content-Type"] = "application/json";
-  if (options.auth && accessToken) headers.Authorization = `Bearer ${accessToken}`;
-  if (options.csrf && csrfToken) headers["X-CSRF-Token"] = csrfToken;
-  if (options.idempotencyKey) headers["Idempotency-Key"] = options.idempotencyKey;
+  return attempt(options, true);
+}
 
-  const res = await fetch(buildUrl(path), {
-    method: options.method ?? "GET",
-    headers,
-    credentials: "include",
-    body: toJsonBody(options.body),
-    signal: options.signal,
+let refreshPromise: Promise<boolean> | null = null;
+
+async function refreshAccessToken(): Promise<boolean> {
+  if (refreshPromise) return refreshPromise;
+
+  refreshPromise = (async () => {
+    const res = await apiRequest<RefreshResponse>("/auth/refresh", { method: "POST", csrf: true, skipAuthRefresh: true });
+    if (!res.ok) {
+      clearAuthTokens();
+      return false;
+    }
+    setAuthTokens({ accessToken: res.data.accessToken, csrfToken: res.csrfToken ?? csrfToken });
+    return true;
+  })().finally(() => {
+    refreshPromise = null;
   });
 
-  const csrfFromHeader = res.headers.get("X-CSRF-Token");
-  let parsed: any = null;
-  try {
-    parsed = await res.json();
-  } catch {
-    parsed = null;
-  }
-
-  if (!res.ok) return normalizeError(res.status, parsed);
-  if (parsed?.ok === false) return normalizeError(res.status, parsed);
-
-  if (parsed?.ok === true && parsed.data !== undefined) {
-    return { ok: true, status: res.status, data: parsed.data as T, csrfToken: csrfFromHeader };
-  }
-
-  return { ok: true, status: res.status, data: parsed as T, csrfToken: csrfFromHeader };
+  return refreshPromise;
 }
 
 export async function loginApi(payload: { username: string; password: string }): Promise<ApiResult<LoginResponse>> {
@@ -150,7 +194,7 @@ export async function loginApi(payload: { username: string; password: string }):
 }
 
 export async function refreshApi(): Promise<ApiResult<RefreshResponse>> {
-  return apiRequest<RefreshResponse>("/auth/refresh", { method: "POST", csrf: true });
+  return apiRequest<RefreshResponse>("/auth/refresh", { method: "POST", csrf: true, skipAuthRefresh: true });
 }
 
 export async function meApi(): Promise<ApiResult<MeResponse>> {

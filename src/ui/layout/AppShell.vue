@@ -431,6 +431,7 @@ const ui = useUiStore();
 const geometry = useGeometryStore();
 const viewStore = useViewStore();
 const auth = useAuthStore();
+auth.bindBackendTokenSync();
 const toast = useToastStore();
 const selectedId = computed(() => geometry.selectedId);
 const userMenuOpen = ref(false);
