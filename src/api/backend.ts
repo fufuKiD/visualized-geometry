@@ -3,11 +3,19 @@ export const MAX_SCENE_BYTES = 1_048_576;
 
 const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL ?? "/api").replace(/\/$/, "");
 
+export function getApiBaseUrl(): string {
+  return API_BASE_URL;
+}
+
 let accessToken: string | null = null;
 let csrfToken: string | null = null;
 
 type TokenSink = (tokens: { accessToken: string | null; csrfToken?: string | null }) => void;
 let tokenSink: TokenSink | null = null;
+
+const MAX_429_RETRIES = 1;
+const MAX_RETRY_AFTER_MS = 15_000;
+const DEFAULT_RETRY_AFTER_MS = 1_000;
 
 import type { ExportedSceneV1 } from "@/ai/contracts";
 export type ApiError = { ok: false; status: number; code: string; message: string };
@@ -82,6 +90,27 @@ export function clearAuthTokens() {
   csrfToken = null;
 }
 
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function parseRetryAfter(header: string | null): number | null {
+  if (!header) return null;
+  const numeric = Number(header);
+  if (!Number.isNaN(numeric) && numeric >= 0) {
+    return Math.min(numeric * 1000, MAX_RETRY_AFTER_MS);
+  }
+  const dateTs = Date.parse(header);
+  if (!Number.isNaN(dateTs)) {
+    return Math.min(Math.max(dateTs - Date.now(), 0), MAX_RETRY_AFTER_MS);
+  }
+  return null;
+}
+
+function applyCsrfFromHeader(header: string | null) {
+  if (header) setCsrfToken(header);
+}
+
 type RequestOptions = {
   method?: string;
   body?: unknown;
@@ -90,6 +119,8 @@ type RequestOptions = {
   idempotencyKey?: string;
   signal?: AbortSignal;
   skipAuthRefresh?: boolean;
+  retry429?: boolean;
+  retry429Limit?: number;
 };
 
 function buildUrl(path: string): string {
@@ -121,7 +152,9 @@ export function measureUtf8Bytes(input: string): number {
 }
 
 async function apiRequest<T>(path: string, options: RequestOptions = {}): Promise<ApiResult<T>> {
-  const attempt = async (opts: RequestOptions, allowRefresh: boolean): Promise<ApiResult<T>> => {
+  const max429Retries = options.retry429Limit ?? MAX_429_RETRIES;
+
+  const attempt = async (opts: RequestOptions, allowRefresh: boolean, retryCount: number): Promise<ApiResult<T>> => {
     const headers: Record<string, string> = {
       Accept: "application/json",
     };
@@ -147,17 +180,25 @@ async function apiRequest<T>(path: string, options: RequestOptions = {}): Promis
       parsed = null;
     }
 
+    if (res.status === 429 && opts.retry429 !== false && retryCount < max429Retries) {
+      const retryAfterMs = parseRetryAfter(res.headers.get("Retry-After")) ?? DEFAULT_RETRY_AFTER_MS;
+      await sleep(retryAfterMs);
+      return attempt(opts, allowRefresh, retryCount + 1);
+    }
+
     const isAuthError = res.status === 401 || parsed?.code === "AUTH_EXPIRED" || parsed?.code === "AUTH_INVALID";
 
     if (!res.ok || parsed?.ok === false) {
       if (isAuthError && opts.auth && allowRefresh && !opts.skipAuthRefresh) {
         const refreshed = await refreshAccessToken();
         if (refreshed) {
-          return attempt({ ...opts, skipAuthRefresh: true }, false);
+          return attempt({ ...opts, skipAuthRefresh: true }, false, retryCount);
         }
       }
       return normalizeError(res.status, parsed);
     }
+
+    applyCsrfFromHeader(csrfFromHeader);
 
     if (parsed?.ok === true && parsed.data !== undefined) {
       return { ok: true, status: res.status, data: parsed.data as T, csrfToken: csrfFromHeader };
@@ -166,7 +207,7 @@ async function apiRequest<T>(path: string, options: RequestOptions = {}): Promis
     return { ok: true, status: res.status, data: parsed as T, csrfToken: csrfFromHeader };
   };
 
-  return attempt(options, true);
+  return attempt(options, true, 0);
 }
 
 let refreshPromise: Promise<boolean> | null = null;
