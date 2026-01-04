@@ -173,40 +173,51 @@
 
           <div v-else class="relative" @keydown.esc.stop.prevent="closeUserMenu">
             <button
+              ref="userMenuAnchor"
               type="button"
-              class="flex items-center justify-center w-9 h-9 rounded-full border border-surface/70 bg-surface/60 text-sm font-semibold text-primary shadow-sm hover:border-[var(--accent)] hover:text-[var(--accent)]"
-              @click="toggleUserMenu"
+              :class="[
+                'flex items-center justify-center w-9 h-9 rounded-full border bg-surface/60 text-sm font-semibold text-primary shadow-sm transition-colors',
+                userMenuOpen
+                  ? 'border-[var(--accent)] text-[var(--accent)] bg-[var(--bg-surface-strong)] shadow-[0_0_0_1px_var(--accent-soft)]'
+                  : 'border-surface/70 hover:border-[var(--accent)] hover:text-[var(--accent)]'
+              ]"
+              @click.stop="toggleUserMenu"
               :aria-expanded="userMenuOpen"
               aria-label="用户菜单"
             >{{ userInitial }}</button>
 
-            <div
-              v-if="userMenuOpen"
-              class="absolute right-0 mt-2 w-44 rounded-lg border border-surface bg-surface shadow-lg z-50 overflow-hidden"
-            >
-              <div class="px-3 py-2 text-[11px] text-secondary border-b border-surface/60">已登录</div>
-              <div class="px-3 py-2 text-sm text-primary truncate">{{ auth.userName }}</div>
-              <div class="px-3 py-2 text-[11px] text-secondary border-t border-surface/60 space-y-1">
-                <div class="flex items-center justify-between">
-                  <span>后端</span>
-                  <span class="text-[10px] text-primary truncate max-w-[120px]" :title="backendBaseUrl">{{ backendBaseUrl }}</span>
+            <Teleport to="body">
+              <div
+                v-if="userMenuOpen"
+                ref="userMenuPanel"
+                class="fixed w-44 rounded-lg border border-surface bg-surface shadow-xl overflow-hidden z-[500]"
+                :style="{ top: `${menuPosition.top}px`, left: `${menuPosition.left}px` }"
+                @click.stop
+              >
+                <div class="px-3 py-2 text-[11px] text-secondary border-b border-surface/60">已登录</div>
+                <div class="px-3 py-2 text-sm text-primary truncate">{{ auth.userName }}</div>
+                <div class="px-3 py-2 text-[11px] text-secondary border-t border-surface/60 space-y-1">
+                  <div class="flex items-center justify-between">
+                    <span>后端</span>
+                    <span class="text-[10px] text-primary truncate max-w-[120px]" :title="backendBaseUrl">{{ backendBaseUrl }}</span>
+                  </div>
+                  <div class="flex items-center justify-between">
+                    <span>CSRF</span>
+                    <span :class="authStatus.csrfReady ? 'text-emerald-400' : 'text-rose-400'">{{ authStatus.csrfReady ? '已同步' : '缺失' }}</span>
+                  </div>
                 </div>
-                <div class="flex items-center justify-between">
-                  <span>CSRF</span>
-                  <span :class="authStatus.csrfReady ? 'text-emerald-400' : 'text-rose-400'">{{ authStatus.csrfReady ? '已同步' : '缺失' }}</span>
-                </div>
+                <button
+                  type="button"
+                  class="w-full text-left px-3 py-2 text-[13px] hover:bg-surface-strong"
+                  @click="handleCheckMe"
+                >校验登录（/auth/me）</button>
+                <button
+                  type="button"
+                  class="w-full text-left px-3 py-2 text-[13px] hover:bg-surface-strong"
+                  @click="handleLogoutAndClose"
+                >退出登录</button>
               </div>
-              <button
-                type="button"
-                class="w-full text-left px-3 py-2 text-[13px] hover:bg-surface-strong"
-                @click="handleCheckMe"
-              >校验登录（/auth/me）</button>
-              <button
-                type="button"
-                class="w-full text-left px-3 py-2 text-[13px] hover:bg-surface-strong"
-                @click="handleLogoutAndClose"
-              >退出登录</button>
-            </div>
+            </Teleport>
           </div>
         </div>
       </div>
@@ -480,7 +491,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, onBeforeUnmount, reactive, ref, watch, provide } from "vue";
+import { computed, onMounted, onBeforeUnmount, reactive, ref, watch, provide, nextTick } from "vue";
 import { parseExpression, ExpressionError } from "@/core/expression/expression";
 
 import CanvasView from "../../canvas/CanvasView.vue";
@@ -526,6 +537,9 @@ watch(
   }
 );
 const userMenuOpen = ref(false);
+const userMenuAnchor = ref<HTMLElement | null>(null);
+const userMenuPanel = ref<HTMLElement | null>(null);
+const menuPosition = ref({ top: 56, left: 12 });
 const userInitial = computed(() => {
   const name = auth.userName?.trim();
   if (!name) return "U";
@@ -603,12 +617,39 @@ async function handleCheckMe() {
   }
 }
 
+function updateUserMenuPosition() {
+  const el = userMenuAnchor.value;
+  if (!el) return;
+  const rect = el.getBoundingClientRect();
+  const width = 176; // w-44
+  const left = Math.min(Math.max(8, rect.left), window.innerWidth - width - 8);
+  menuPosition.value = {
+    top: rect.bottom + 2,
+    left,
+  };
+}
+
 function toggleUserMenu() {
   userMenuOpen.value = !userMenuOpen.value;
+  if (userMenuOpen.value) {
+    nextTick(updateUserMenuPosition);
+  }
 }
 
 function closeUserMenu() {
   userMenuOpen.value = false;
+}
+
+function handleResize() {
+  if (userMenuOpen.value) updateUserMenuPosition();
+}
+
+function handleDocumentClick(evt: MouseEvent) {
+  const target = evt.target as Node | null;
+  if (!target) return;
+  if (userMenuAnchor.value?.contains(target)) return;
+  if (userMenuPanel.value?.contains(target)) return;
+  closeUserMenu();
 }
 
 watch(
@@ -926,6 +967,8 @@ onMounted(async () => {
   // console.log("[VG] auto-restore:", res);
   window.addEventListener("keydown", handleGlobalKeydown);
   window.addEventListener("beforeunload", handleBeforeUnload);
+  window.addEventListener("resize", handleResize);
+  document.addEventListener("click", handleDocumentClick, true);
   screenMq = window.matchMedia("(max-width: 639px)");
   syncScreenSize();
   screenMq.addEventListener("change", syncScreenSize);
@@ -934,6 +977,8 @@ onMounted(async () => {
 onBeforeUnmount(() => {
   window.removeEventListener("keydown", handleGlobalKeydown);
   window.removeEventListener("beforeunload", handleBeforeUnload);
+  window.removeEventListener("resize", handleResize);
+  document.removeEventListener("click", handleDocumentClick, true);
   if (screenMq) {
     screenMq.removeEventListener("change", syncScreenSize);
   }
