@@ -107,8 +107,17 @@ PY
 ## 下一步填充
 - 数据库初始化/种子：已提供 `app.bootstrap`，后续接入 CI/部署前置钩子并补充迁移/种子验证用例。
 - 存储游标：已改为基于时间戳/ID 的稳定 cursor，后续补充前端对接说明。
-- 鉴权中间件：解析 Bearer，注入用户；未登录返回 401，错误码对齐规范。
-- 审计日志与脱敏：登录/保存/删除写审计，避免打印敏感信息。
-- 部署：按 serverless 平台（Lambda/Workers）打包，并配置网关安全头/CORS/HTTPS。
+- 鉴权中间件：**已实现**（`app.auth_middleware.AuthMiddleware`，在 `app.main.create_app` 中注册），统一解析 Bearer、查库加载用户并注入 `request.state.user`，401/错误码对齐。
+- 审计日志与脱敏：**已实现**（`app.logging_utils.audit_req` 丰富 requestId/ip/UA；auth/storage 写路径均落审计），仍保持不打印敏感内容。
+- AI 调用：新增 `/ai/ask`，需 Bearer 鉴权 + 用户限流（默认 10/min），调用外部大模型（默认 OpenAI 兼容），审计记录不含原文，仅记录长度/截断标记。
+- 部署：**已补充指引**（见下方“部署与运维”），按 serverless 平台（Lambda/Workers）打包，并配置网关安全头/CORS/HTTPS。
+
+## 部署与运维
+- 平台建议：AWS Lambda + API Gateway（HTTP API），或 Cloudflare Workers/Pages Functions；需开启 HTTPS，关闭未授权访问。
+- 环境变量：参考 `.env.example`；需提供数据库/Redis/AI Key，`CORS_ORIGINS` 仅允许可信前端域。
+- 安全头：应用已内置 `Content-Security-Policy`/`X-Frame-Options`/`X-Content-Type-Options`/`Referrer-Policy` 中间件；网关层可再加 WAF/速率限制。
+- CORS：使用 `settings.cors_origins` 控制前端域；部署时请勿使用 `*`，需与前端 URL 对齐且允许凭证。
+- 打包：`pip install -r requirements.txt --target build/`，连同 `app/` 打包 zip 供 Lambda；Workers 可用 `wrangler`，将环境变量写入 KV/Secrets。
+- 运行与冷启动：建议预置并保持最小并发（Lambda Provisioned Concurrency 或 Cloudflare Smart Placement），避免首次调用延迟。
 
 参阅 `docs/backend/api-spec.md` 获取接口与安全细节。

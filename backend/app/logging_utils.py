@@ -23,5 +23,19 @@ def audit(event: str, result: str, **fields: Any) -> None:
     logging.info(json.dumps(payload, separators=(",", ":")))
 
 
+def audit_req(request: Any, event: str, result: str, **fields: Any) -> None:
+    request_id = getattr(request.state, "request_id", None)
+    ip = getattr(request.state, "client_ip", None) or (request.client.host if getattr(request, "client", None) else None)
+    user_agent = getattr(request.state, "user_agent", None) or request.headers.get("user-agent") if getattr(request, "headers", None) else None
+    audit(
+        event,
+        result,
+        requestId=request_id,
+        ip=ip,
+        ua=user_agent,
+        **fields,
+    )
+
+
 def gen_request_id() -> str:
     return str(uuid4())

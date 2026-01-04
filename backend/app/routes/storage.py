@@ -21,7 +21,7 @@ from ..config import settings
 from ..deps import get_session
 from ..models import Save
 from ..auth_deps import get_current_user
-from ..logging_utils import audit
+from ..logging_utils import audit_req
 from ..idempotency import (
     global_idempotency_store,
     build_idempotency_key,
@@ -162,7 +162,8 @@ async def create_save(
     )
     session.add(save)
     await session.commit()
-    audit(
+    audit_req(
+        request,
         "storage.create",
         "ok",
         userId=current_user.id,
@@ -263,7 +264,8 @@ async def update_save(
     save.client_id = body.clientId
     save.updated_at = datetime.utcnow()
     await session.commit()
-    audit(
+    audit_req(
+        request,
         "storage.update",
         "ok",
         userId=current_user.id,
@@ -309,7 +311,7 @@ async def delete_save(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="NOT_FOUND")
     await session.delete(save)
     await session.commit()
-    audit("storage.delete", "ok", userId=current_user.id, resourceId=save_id)
+    audit_req(request, "storage.delete", "ok", userId=current_user.id, resourceId=save_id)
     response_data = {"ok": True}
     await global_idempotency_store.put_if_absent(
         idemp_key,

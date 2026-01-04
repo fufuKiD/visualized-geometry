@@ -128,3 +128,15 @@ class SaveDetailResponse(BaseModel):
 
 class OkOnly(BaseModel):
     ok: bool = True
+
+
+class AiRequest(BaseModel):
+    prompt: str = Field(min_length=1)
+    mode: Optional[str] = Field(default="reason")
+    context: Optional[str] = Field(default=None, max_length=8000)
+
+
+class AiResponse(BaseModel):
+    content: str
+    model: Optional[str] = None
+    truncated: Optional[bool] = None

@@ -23,7 +23,7 @@ from ..security import (
 )
 from ..config import settings
 from ..auth_deps import get_current_user
-from ..logging_utils import audit
+from ..logging_utils import audit_req
 from ..rate_limit import global_rate_limiter, bucket_id
 from ..deps import get_session
 from ..models import User
@@ -69,7 +69,7 @@ async def register(body: RegisterRequest, response: Response, request: Request, 
     )
     csrf = csrf_for_jti(refresh_jti)
     response.headers["X-CSRF-Token"] = csrf
-    audit("auth.register", "ok", userId=user.id, ip=request.client.host if request.client else "unknown")
+    audit_req(request, "auth.register", "ok", userId=user.id)
     return ResponseEnvelope(ok=True, data=LoginResponse(accessToken=access_token, expiresIn=settings.access_ttl_seconds, user=user_out))
 
 
@@ -87,7 +87,7 @@ async def login(body: LoginRequest, response: Response, request: Request, sessio
     result = await session.execute(select(User).where(User.username == username_normalized))
     user = result.scalar_one_or_none()
     if not user or not verify_password(body.password, user.password_hash):
-        audit("auth.login", "fail", reason="AUTH_INVALID", username=body.username)
+        audit_req(request, "auth.login", "fail", reason="AUTH_INVALID", username=body.username)
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="AUTH_INVALID")
 
     user_out = UserOut(id=user.id, name=user.name, avatar=user.avatar)
@@ -108,7 +108,7 @@ async def login(body: LoginRequest, response: Response, request: Request, sessio
     )
     csrf = csrf_for_jti(refresh_jti)
     response.headers["X-CSRF-Token"] = csrf
-    audit("auth.login", "ok", userId=user.id)
+    audit_req(request, "auth.login", "ok", userId=user.id)
     return ResponseEnvelope(ok=True, data=LoginResponse(accessToken=access_token, expiresIn=settings.access_ttl_seconds, user=user_out))
 
 
@@ -121,28 +121,28 @@ async def refresh(request: Request, response: Response):
         raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail="RATE_LIMITED", headers=headers)
     refresh_token = request.cookies.get("refresh_token")
     if not refresh_token:
-        audit("auth.refresh", "fail", reason="AUTH_INVALID")
+        audit_req(request, "auth.refresh", "fail", reason="AUTH_INVALID")
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="AUTH_INVALID")
     csrf_header = request.headers.get("x-csrf-token") or request.headers.get("X-CSRF-Token")
     if not csrf_header:
-        audit("auth.refresh", "fail", reason="CSRF_MISSING")
+        audit_req(request, "auth.refresh", "fail", reason="CSRF_MISSING")
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="CSRF_MISSING")
     try:
         payload = decode_token(refresh_token)
         jti = payload.get("jti")
         sub = payload.get("sub")
         if not jti or not sub:
-            audit("auth.refresh", "fail", reason="AUTH_INVALID")
+            audit_req(request, "auth.refresh", "fail", reason="AUTH_INVALID")
             raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="AUTH_INVALID")
         allowed = await global_refresh_token_store.is_allowed(jti)
         if not allowed:
-            audit("auth.refresh", "fail", reason="AUTH_EXPIRED", userId=sub)
+            audit_req(request, "auth.refresh", "fail", reason="AUTH_EXPIRED", userId=sub)
             raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="AUTH_EXPIRED")
         if not verify_csrf(jti, csrf_header):
-            audit("auth.refresh", "fail", reason="CSRF_INVALID", userId=sub)
+            audit_req(request, "auth.refresh", "fail", reason="CSRF_INVALID", userId=sub)
             raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="CSRF_INVALID")
     except JWTError:
-        audit("auth.refresh", "fail", reason="AUTH_EXPIRED")
+        audit_req(request, "auth.refresh", "fail", reason="AUTH_EXPIRED")
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="AUTH_EXPIRED")
 
     new_jti = str(uuid4())
@@ -160,7 +160,7 @@ async def refresh(request: Request, response: Response):
     )
     response.headers["X-CSRF-Token"] = csrf_for_jti(new_jti)
     await global_refresh_token_store.rotate(jti, new_jti, settings.refresh_ttl_seconds)
-    audit("auth.refresh", "ok", userId=sub)
+    audit_req(request, "auth.refresh", "ok", userId=sub)
     return ResponseEnvelope(ok=True, data=RefreshResponse(accessToken=access_token, expiresIn=settings.access_ttl_seconds))
 
 
@@ -176,7 +176,7 @@ async def logout(request: Request, response: Response):
         except Exception:
             pass
     response.delete_cookie("refresh_token", path="/auth/refresh")
-    audit("auth.logout", "ok")
+    audit_req(request, "auth.logout", "ok")
     return {"ok": True}
 
 

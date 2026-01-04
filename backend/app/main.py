@@ -8,12 +8,14 @@ from starlette import status
 from contextlib import asynccontextmanager
 from .config import settings
 from .routes import auth, storage
+from .routes import ai
 from .schemas import ErrorEnvelope
 from .deps import init_db, engine
 from .idempotency import global_idempotency_store
 from .rate_limit import global_rate_limiter
 from .session_store import global_refresh_token_store
 from .logging_utils import setup_logging, gen_request_id
+from .auth_middleware import AuthMiddleware
 
 
 class SecurityHeadersMiddleware(BaseHTTPMiddleware):
@@ -53,6 +55,7 @@ def create_app() -> FastAPI:
     app.add_middleware(GZipMiddleware, minimum_size=500)
     app.add_middleware(SecurityHeadersMiddleware)
     app.add_middleware(RequestContextMiddleware)
+    app.add_middleware(AuthMiddleware)
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_origins,
@@ -85,6 +88,7 @@ def create_app() -> FastAPI:
 
     app.include_router(auth.router)
     app.include_router(storage.router)
+    app.include_router(ai.router)
 
     @app.get("/health")
     async def health():
