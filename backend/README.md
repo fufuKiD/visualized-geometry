@@ -109,6 +109,7 @@ PY
 - 存储游标：已改为基于时间戳/ID 的稳定 cursor，后续补充前端对接说明。
 - 鉴权中间件：**已实现**（`app.auth_middleware.AuthMiddleware`，在 `app.main.create_app` 中注册），统一解析 Bearer、查库加载用户并注入 `request.state.user`，401/错误码对齐。
 - 审计日志与脱敏：**已实现**（`app.logging_utils.audit_req` 丰富 requestId/ip/UA；auth/storage 写路径均落审计），仍保持不打印敏感内容。
+- AI 调用：新增 `/ai/ask`，需 Bearer 鉴权 + 用户限流（默认 10/min），调用外部大模型（默认 OpenAI 兼容），审计记录不含原文，仅记录长度/截断标记。
 - 部署：按 serverless 平台（Lambda/Workers）打包，并配置网关安全头/CORS/HTTPS。
 
 参阅 `docs/backend/api-spec.md` 获取接口与安全细节。

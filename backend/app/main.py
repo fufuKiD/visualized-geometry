@@ -8,6 +8,7 @@ from starlette import status
 from contextlib import asynccontextmanager
 from .config import settings
 from .routes import auth, storage
+from .routes import ai
 from .schemas import ErrorEnvelope
 from .deps import init_db, engine
 from .idempotency import global_idempotency_store
@@ -87,6 +88,7 @@ def create_app() -> FastAPI:
 
     app.include_router(auth.router)
     app.include_router(storage.router)
+    app.include_router(ai.router)
 
     @app.get("/health")
     async def health():

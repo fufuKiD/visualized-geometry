@@ -16,6 +16,13 @@ class Settings(BaseSettings):
 
     cors_origins: List[str] = Field(default_factory=list, validation_alias="CORS_ORIGINS")
 
+    ai_api_key: str | None = Field(default=None, validation_alias="AI_API_KEY")
+    ai_api_base: str = Field("https://api.openai.com", validation_alias="AI_API_BASE")
+    ai_model: str = Field("gpt-4o-mini", validation_alias="AI_MODEL")
+    ai_timeout_seconds: int = Field(20, validation_alias="AI_TIMEOUT_SECONDS")
+    ai_rate_limit_per_minute: int = Field(10, validation_alias="AI_RATE_LIMIT_PER_MINUTE")
+    ai_max_prompt_chars: int = Field(4000, validation_alias="AI_MAX_PROMPT_CHARS")
+
     max_scene_bytes: int = Field(1_048_576, validation_alias="MAX_SCENE_BYTES")
     max_saves_per_user: int = Field(100, validation_alias="MAX_SAVES_PER_USER")
     max_total_bytes_per_user: int = Field(52_428_800, validation_alias="MAX_TOTAL_BYTES_PER_USER")
