@@ -1,6 +1,6 @@
 import argparse
 import asyncio
-from datetime import datetime, timezone
+from datetime import datetime
 from sqlmodel import select
 from .deps import init_db, AsyncSessionLocal
 from .models import User
@@ -18,14 +18,14 @@ async def seed_demo_user(user_id: str, username: str, name: str, password: str) 
                 username=username,
                 name=name,
                 password_hash=hash_password(password),
-                created_at=datetime.now(timezone.utc),
-                updated_at=datetime.now(timezone.utc),
+                created_at=datetime.utcnow(),
+                updated_at=datetime.utcnow(),
             )
             session.add(user)
         else:
             user.name = name
             user.password_hash = hash_password(password)
-            user.updated_at = datetime.now(timezone.utc)
+            user.updated_at = datetime.utcnow()
         await session.commit()
 
 
