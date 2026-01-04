@@ -82,4 +82,3 @@ async def ask_ai(
         truncated=truncated,
     )
     return ResponseEnvelope(ok=True, data=AiResponse(content=content, model=settings.ai_model, truncated=truncated))
-*** End File
