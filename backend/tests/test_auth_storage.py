@@ -56,6 +56,46 @@ def test_auth_login_rate_limited(client):
     assert res6.json()["code"] == "RATE_LIMITED"
 
 
+def test_auth_register_and_login(client):
+    username = "newuser"
+    password = "secret123"
+
+    res = client.post(
+        "/auth/register",
+        json={"username": username, "password": password, "name": "New User"},
+    )
+    assert res.status_code == 200
+    data = res.json()
+    assert data["ok"] is True
+    assert data["data"]["user"]["name"] == "New User"
+
+    # login with the new user
+    res_login = client.post(
+        "/auth/login",
+        json={"username": username, "password": password},
+    )
+    assert res_login.status_code == 200
+    assert res_login.json()["ok"] is True
+
+
+def test_auth_register_conflict(client):
+    res = client.post(
+        "/auth/register",
+        json={"username": "demo", "password": "secret123"},
+    )
+    assert res.status_code == 409
+    assert res.json()["code"] == "USER_EXISTS"
+
+
+def test_auth_register_weak_password(client):
+    res = client.post(
+        "/auth/register",
+        json={"username": "weakuser", "password": "123"},
+    )
+    assert res.status_code == 400
+    assert res.json()["code"] == "PASSWORD_WEAK"
+
+
 def test_auth_flow_login_refresh_me(client):
     access, csrf, cookies = _login(client)
 

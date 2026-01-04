@@ -5,6 +5,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from ..schemas import (
     LoginRequest,
+    RegisterRequest,
     LoginResponse,
     RefreshResponse,
     ResponseEnvelope,
@@ -18,6 +19,7 @@ from ..security import (
     csrf_for_jti,
     verify_csrf,
     verify_password,
+    hash_password,
 )
 from ..config import settings
 from ..auth_deps import get_current_user
@@ -28,6 +30,47 @@ from ..models import User
 from ..session_store import global_refresh_token_store
 
 router = APIRouter(prefix="/auth", tags=["auth"])
+
+
+@router.post("/register", response_model=ResponseEnvelope[LoginResponse], responses={400: {"model": ErrorEnvelope}, 409: {"model": ErrorEnvelope}})
+async def register(body: RegisterRequest, response: Response, request: Request, session: AsyncSession = Depends(get_session)):
+    username_normalized = body.username.strip().lower()
+    if len(body.password) < 6:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="PASSWORD_WEAK")
+
+    existing = await session.execute(select(User).where(User.username == username_normalized))
+    if existing.scalar_one_or_none():
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="USER_EXISTS")
+
+    user = User(
+        id=str(uuid4()),
+        username=username_normalized,
+        name=body.name.strip() if body.name else username_normalized,
+        password_hash=hash_password(body.password),
+    )
+    session.add(user)
+    await session.commit()
+
+    user_out = UserOut(id=user.id, name=user.name, avatar=user.avatar)
+    access_token = create_access_token(user.id)
+    refresh_jti = str(uuid4())
+    refresh_token = create_refresh_token(user.id, refresh_jti)
+    cookie_secure = settings.app_env == "prod"
+    await global_refresh_token_store.allow(refresh_jti, settings.refresh_ttl_seconds)
+
+    response.set_cookie(
+        key="refresh_token",
+        value=refresh_token,
+        httponly=True,
+        secure=cookie_secure,
+        samesite="lax",
+        max_age=settings.refresh_ttl_seconds,
+        path="/auth/refresh",
+    )
+    csrf = csrf_for_jti(refresh_jti)
+    response.headers["X-CSRF-Token"] = csrf
+    audit("auth.register", "ok", userId=user.id, ip=request.client.host if request.client else "unknown")
+    return ResponseEnvelope(ok=True, data=LoginResponse(accessToken=access_token, expiresIn=settings.access_ttl_seconds, user=user_out))
 
 
 @router.post("/login", response_model=ResponseEnvelope[LoginResponse], responses={401: {"model": ErrorEnvelope}})
