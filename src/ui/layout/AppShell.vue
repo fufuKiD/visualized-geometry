@@ -105,43 +105,55 @@
         </div>
 
         <!-- 登录入口保持在最右侧 -->
-        <div class="flex items-center ml-1">
-          <div v-if="!auth.loggedIn" class="relative" @keydown.esc.stop.prevent="loginFormOpen = false">
-            <button
-              type="button"
-              class="btn-ghost"
-              @click="toggleLoginForm"
-              :aria-expanded="loginFormOpen"
-            >登录</button>
-            <div
-              v-if="loginFormOpen"
-              class="absolute right-0 mt-2 w-72 rounded-lg border border-surface bg-surface shadow-lg z-50 overflow-hidden p-3 space-y-2"
-            >
-              <div class="text-[11px] text-secondary">登录后端</div>
-              <div class="text-[10px] text-secondary truncate" :title="backendBaseUrl">后端：{{ backendBaseUrl }}</div>
-              <label class="flex flex-col gap-1 text-xs text-secondary">
-                <span>用户名</span>
-                <input v-model="loginName" class="input" type="text" autocomplete="username" />
-              </label>
-              <label class="flex flex-col gap-1 text-xs text-secondary">
-                <span>密码</span>
-                <input v-model="loginPass" class="input" type="password" autocomplete="current-password" />
-              </label>
-              <div class="text-[10px] text-secondary leading-snug">
-                未注册账号会自动创建，密码即登录密码。请使用 8 位以上强密码，勿与其他站点复用。
-              </div>
-              <div v-if="loginError" class="text-[11px] text-rose-400">{{ loginError }}</div>
-              <div class="flex items-center justify-end gap-2 text-xs">
-                <button type="button" class="btn-ghost px-2 py-1" @click="loginFormOpen = false">取消</button>
-                <button
-                  type="button"
-                  class="btn-primary px-3 py-1"
-                  :disabled="loginLoading"
-                  @click="handleLogin"
-                >{{ loginLoading ? "登录中" : "登录" }}</button>
-              </div>
+        <div class="flex items-center ml-1 relative">
+          <template v-if="!auth.loggedIn">
+            <div class="relative" @keydown.esc.stop.prevent="loginFormOpen = false">
+              <button
+                type="button"
+                class="btn-ghost"
+                @click="toggleLoginForm"
+                :aria-expanded="loginFormOpen"
+              >登录</button>
             </div>
-          </div>
+
+            <Teleport to="body">
+              <div v-if="loginFormOpen" class="fixed inset-0 z-[1200] pointer-events-none">
+                <div class="absolute inset-0 bg-black/35" @click="loginFormOpen = false"></div>
+                <div
+                  class="absolute inset-0 flex items-start sm:items-center justify-center px-3 sm:px-6 py-16 sm:py-0 pointer-events-none"
+                >
+                  <div
+                    class="w-full max-w-sm rounded-lg border border-surface bg-surface shadow-lg overflow-hidden p-4 sm:p-5 space-y-2 pointer-events-auto"
+                    @click.stop
+                  >
+                  <div class="text-[12px] text-secondary font-semibold">登录后端</div>
+                  <div class="text-[12px] text-secondary truncate" :title="backendBaseUrl">后端：{{ backendBaseUrl }}</div>
+                  <label class="flex items-center gap-3 text-sm text-secondary">
+                    <span class="min-w-[60px] text-right">用户名</span>
+                    <input v-model="loginName" class="input flex-1 text-sm h-10" type="text" autocomplete="username" />
+                  </label>
+                  <label class="flex items-center gap-3 text-sm text-secondary">
+                    <span class="min-w-[60px] text-right">密码</span>
+                    <input v-model="loginPass" class="input flex-1 text-sm h-10" type="password" autocomplete="current-password" />
+                  </label>
+                  <div class="text-[12px] text-secondary leading-snug">
+                    未注册账号会自动创建，密码即登录密码。请使用 8 位以上强密码，勿与其他站点复用。
+                  </div>
+                  <div v-if="loginError" class="text-[12px] text-rose-400">{{ loginError }}</div>
+                  <div class="flex items-center justify-end gap-2 text-sm">
+                    <button type="button" class="btn-ghost px-3 py-1" @click="loginFormOpen = false">取消</button>
+                    <button
+                      type="button"
+                      class="btn-primary px-4 py-1.5"
+                      :disabled="loginLoading"
+                      @click="handleLogin"
+                    >{{ loginLoading ? "登录中" : "登录" }}</button>
+                  </div>
+                  </div>
+                </div>
+              </div>
+            </Teleport>
+          </template>
 
           <div v-else class="relative" @keydown.esc.stop.prevent="closeUserMenu">
             <button
@@ -522,15 +534,22 @@ function toggleLoginForm() {
 async function handleLogin() {
   loginError.value = null;
   loginLoading.value = true;
-  const res = await auth.login({ username: loginName.value, password: loginPass.value });
-  loginLoading.value = false;
-  if (!res.ok) {
-    loginError.value = res.message;
-    toast.error(`登录失败：${res.message}`);
-    return;
+  try {
+    const res = await auth.login({ username: loginName.value, password: loginPass.value });
+    if (!res.ok) {
+      loginError.value = res.message;
+      toast.error(`登录失败：${res.message}`);
+      return;
+    }
+    loginFormOpen.value = false;
+    await auth.fetchMe();
+  } catch (err) {
+    const message = err instanceof Error ? err.message : "登录请求失败，请检查网络或后端服务";
+    loginError.value = message;
+    toast.error(message);
+  } finally {
+    loginLoading.value = false;
   }
-  loginFormOpen.value = false;
-  await auth.fetchMe();
 }
 
 async function handleLogout() {

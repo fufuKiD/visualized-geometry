@@ -1,4 +1,4 @@
-import type { ReasoningResultV1, EntityRef, ExportRelation } from "@/ai/contracts";
+import type { EntityRef, ExportRelation, ReasoningResultV1 } from "@/ai/contracts";
 import { parseReasoningResultV1 } from "@/ai/contracts";
 
 export type ValidatedReasoning = {
@@ -10,22 +10,22 @@ export type ValidatedReasoning = {
   message: string;
 };
 
-function entityExists(ref: EntityRef, scene: ReasoningResultV1["scene"] | undefined): boolean {
+function entityExists(ref: EntityRef, scene: any): boolean {
   if (!scene) return true; // 如果未传 scene，就不做存在性校验
   const [kind, id] = ref.split(":");
   switch (kind) {
     case "point":
-      return Boolean((scene as any).points?.[id]);
+      return Boolean(scene?.points?.[id]);
     case "segment":
-      return Boolean((scene as any).segments?.[id]);
+      return Boolean(scene?.segments?.[id]);
     case "circle":
-      return Boolean((scene as any).circles?.[id]);
+      return Boolean(scene?.circles?.[id]);
     default:
       return false;
   }
 }
 
-function cleanRelations(rels: ExportRelation[], scene: ReasoningResultV1["scene"] | undefined) {
+function cleanRelations(rels: ExportRelation[], scene: any) {
   const kept: ExportRelation[] = [];
   const warnings: string[] = [];
 
@@ -45,7 +45,7 @@ function cleanRelations(rels: ExportRelation[], scene: ReasoningResultV1["scene"
   return { kept, warnings };
 }
 
-export function validateReasoningResult(raw: any, sceneForCheck?: ReasoningResultV1["scene"]): ValidatedReasoning {
+export function validateReasoningResult(raw: any, sceneForCheck?: any): ValidatedReasoning {
   try {
     const parsed = parseReasoningResultV1(raw);
     const { kept, warnings } = cleanRelations(parsed.newRelations ?? [], sceneForCheck);

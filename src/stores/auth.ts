@@ -56,21 +56,36 @@ export const useAuthStore = defineStore("auth", {
     },
     async login(credentials?: { username?: string; password?: string }): Promise<AuthResult> {
       this.loading = true;
-      const username = credentials?.username?.trim() || "demo";
-      const password = credentials?.password ?? "demo";
-      const res = await loginApi({ username, password });
-      this.loading = false;
+      try {
+        const username = credentials?.username?.trim() || "demo";
+        const password = credentials?.password ?? "demo";
+        const res = await loginApi({ username, password });
 
-      if (!res.ok) {
-        this.lastError = res.message;
-        this.clearSession();
-        return { ok: false, message: res.message };
+        if (!res.ok) {
+          this.lastError = res.message;
+          this.clearSession(true);
+          return { ok: false, message: res.message };
+        }
+
+        if (!res.data || !res.data.accessToken) {
+          const message = "登录响应缺少凭证，可能是后端未启动或 API 代理未生效";
+          this.lastError = message;
+          this.clearSession(true);
+          return { ok: false, message };
+        }
+
+        this.userName = normalizeName(res.data.user?.name || res.data.user?.id || username);
+        this.userId = res.data.user?.id ?? null;
+        this.setSession(res.data.accessToken, res.csrfToken ?? this.csrfToken);
+        return { ok: true };
+      } catch (err) {
+        const message = err instanceof Error ? err.message : "登录请求失败，请检查网络或后端服务";
+        this.clearSession(true);
+        this.lastError = message;
+        return { ok: false, message };
+      } finally {
+        this.loading = false;
       }
-
-      this.userName = normalizeName(res.data.user?.name || res.data.user?.id || username);
-      this.userId = res.data.user?.id ?? null;
-      this.setSession(res.data.accessToken, res.csrfToken ?? this.csrfToken);
-      return { ok: true };
     },
     async refresh(): Promise<AuthResult> {
       if (!this.csrfToken) return { ok: false, message: "缺少 CSRF Token，请重新登录" };
