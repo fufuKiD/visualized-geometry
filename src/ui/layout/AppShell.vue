@@ -446,18 +446,23 @@ function applyTheme(theme: UITheme) {
 ui.setTheme(userPrefs.theme);
 applyTheme(userPrefs.theme);
 
-function handleLogin() {
+async function handleLogin() {
   userMenuOpen.value = false;
-  auth.login();
+  const res = await auth.login();
+  if (!res.ok) {
+    window.alert(`登录失败：${res.message}`);
+    return;
+  }
+  await auth.fetchMe();
 }
 
-function handleLogout() {
+async function handleLogout() {
   userMenuOpen.value = false;
-  auth.logout();
+  await auth.logout();
 }
 
-function handleLogoutAndClose() {
-  handleLogout();
+async function handleLogoutAndClose() {
+  await handleLogout();
   userMenuOpen.value = false;
 }
 

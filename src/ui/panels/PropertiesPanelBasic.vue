@@ -639,6 +639,16 @@ import type { Segment, SegmentStyle, SegmentDrawMode } from "@/core/geometry/typ
 import type { SaveIndexEntryV1 } from "@/storage/types";
 import { CLEAR_SCENE_KEY, type ClearSceneHandler } from "@/ui/composables/useClearScene";
 import { loadUserPrefs, saveUserPrefs } from "@/storage/userPrefs";
+import {
+  createSaveApi,
+  listSavesApi,
+  getSaveApi,
+  deleteSaveApi,
+  makeIdempotencyKey,
+  measureUtf8Bytes,
+  MAX_SCENE_BYTES,
+} from "@/api/backend";
+import { exportSceneV1 } from "@/ai/exportScene";
 
 const geometry = useGeometryStore();
 const auth = useAuthStore();
@@ -947,9 +957,18 @@ watch(
   { flush: "post" }
 );
 
+watch(
+  () => auth.loggedIn,
+  () => {
+    refreshSaves();
+  }
+);
+
 /** FR9 Saves state */
 const saveName = ref("");
-const saves = ref<SaveIndexEntryV1[]>([]);
+type SaveEntry = SaveIndexEntryV1 & { source: "local" | "cloud"; version?: number; size?: number };
+const saves = ref<SaveEntry[]>([]);
+const isCloudLoading = ref(false);
 const isSaving = ref(false);
 const saveMsg = ref<string | null>(null);
 const saveMsgOk = ref(true);
@@ -1019,8 +1038,48 @@ const sceneCode = computed(() => {
 /** 导入 */
 const importInputRef = ref<HTMLInputElement | null>(null);
 
-function refreshSaves() {
-  saves.value = geometry.listLocalSaves();
+const CLIENT_ID_KEY = "vg:client_id";
+function ensureClientId(): string {
+  try {
+    const cached = localStorage.getItem(CLIENT_ID_KEY);
+    if (cached) return cached;
+    const g = globalThis as any;
+    const generated = g?.crypto?.randomUUID ? g.crypto.randomUUID() : `cid_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
+    localStorage.setItem(CLIENT_ID_KEY, generated);
+    return generated;
+  } catch {
+    return `cid_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
+  }
+}
+
+async function refreshSaves() {
+  if (auth.loggedIn) {
+    isCloudLoading.value = true;
+    try {
+      const res = await listSavesApi();
+      if (!res.ok) {
+        saveMsgOk.value = false;
+        saveMsg.value = res.message;
+        return;
+      }
+      saves.value = (res.data.items ?? []).map((item) => {
+        const updatedAt = typeof item.updatedAt === "string" ? item.updatedAt : new Date(item.updatedAt as any).toISOString();
+        return {
+          id: item.id,
+          name: item.name,
+          createdAt: updatedAt,
+          updatedAt,
+          source: "cloud" as const,
+          version: item.version,
+          size: item.size,
+        } satisfies SaveEntry;
+      });
+    } finally {
+      isCloudLoading.value = false;
+    }
+  } else {
+    saves.value = geometry.listLocalSaves().map((s) => ({ ...s, source: "local" as const } satisfies SaveEntry));
+  }
 }
 
 onMounted(() => {
@@ -1041,8 +1100,23 @@ async function onSave() {
   }
 }
 
-function onLoad(id: string) {
+async function onLoad(id: string) {
   saveMsg.value = null;
+
+  const target = saves.value.find((s) => s.id === id);
+
+  if (auth.loggedIn && target?.source === "cloud") {
+    const res = await getSaveApi(id);
+    if (!res.ok) {
+      saveMsgOk.value = false;
+      saveMsg.value = res.message ?? "云加载失败";
+      return;
+    }
+    const loadRes = geometry.loadFromExportedScene(res.data.sceneJson);
+    saveMsgOk.value = loadRes.ok;
+    saveMsg.value = loadRes.ok ? "已从云加载" : loadRes.message ?? "云加载失败";
+    return;
+  }
 
   const res = geometry.loadFromLocal(id);
   saveMsgOk.value = res.ok;
@@ -1060,21 +1134,55 @@ function ensureLoginForCloud(): boolean {
 async function onCloudSave() {
   saveMsg.value = null;
   if (!ensureLoginForCloud()) return;
-  // TODO: 接入后端云存储 API
-  saveMsgOk.value = true;
-  saveMsg.value = "已触发云保存（待接后端）";
+  isSaving.value = true;
+  try {
+    const exported = exportSceneV1(geometry.scene);
+    const jsonText = JSON.stringify(exported);
+    const bytes = measureUtf8Bytes(jsonText);
+    if (bytes > MAX_SCENE_BYTES) {
+      saveMsgOk.value = false;
+      saveMsg.value = "场景超过 1MB 限制，请精简后再试";
+      return;
+    }
+
+    const body = {
+      name: saveName.value.trim() || "未命名场景",
+      sceneJson: exported,
+      version: geometry.sceneRevision,
+      clientId: ensureClientId(),
+    } as const;
+
+    const res = await createSaveApi(body, makeIdempotencyKey());
+    saveMsgOk.value = res.ok;
+    saveMsg.value = res.ok ? "已云保存" : (res.message ?? "云保存失败");
+    if (res.ok) await refreshSaves();
+  } finally {
+    isSaving.value = false;
+  }
 }
 
 async function onCloudLoad() {
   saveMsg.value = null;
   if (!ensureLoginForCloud()) return;
-  // TODO: 接入后端云存储 API
+  await refreshSaves();
   saveMsgOk.value = true;
-  saveMsg.value = "已触发云加载（待接后端）";
+  saveMsg.value = "已刷新云存档列表";
 }
 
 function onDeleteSave(id: string) {
   saveMsg.value = null;
+
+  const target = saves.value.find((s) => s.id === id);
+
+  if (auth.loggedIn && target?.source === "cloud") {
+    (async () => {
+      const res = await deleteSaveApi(id, makeIdempotencyKey());
+      saveMsgOk.value = res.ok;
+      saveMsg.value = res.ok ? "已删除云存档" : (res.message ?? "删除失败");
+      refreshSaves();
+    })();
+    return;
+  }
 
   const res = geometry.deleteLocalSave(id);
   saveMsgOk.value = res.ok;

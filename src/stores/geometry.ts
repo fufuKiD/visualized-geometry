@@ -31,6 +31,7 @@ import type {
   ExportRelation,
   EntityRef,
 } from "@/ai/contracts";
+import type { ExportedSceneV1 } from "@/ai/contracts";
 
 import { sceneStorage } from "@/storage/sceneStorage";
 import type { SaveIndexEntryV1, PersistedViewStateV1 } from "@/storage/types";
@@ -1532,6 +1533,110 @@ export const useGeometryStore = defineStore("geometry", {
         return { ok: true };
       } catch (e: any) {
         return { ok: false, message: e?.message ?? "导入失败：JSON 解析错误" };
+      }
+    },
+
+    // 云端存档：从导出场景结构（VG_SCENE_V1）恢复
+    loadFromExportedScene(scene: ExportedSceneV1, options?: HistoryOptions): StorageResult {
+      try {
+        this.pushHistorySnapshot(options);
+
+        const nextScene: GeometryScene = createEmptyScene();
+
+        const ensureExpr = (raw: string | null | undefined, fallbackNum: number) => {
+          const expr = (raw ?? "").toString().trim();
+          const valRes = expr ? parseSimpleExpr(expr) : { ok: false } as const;
+          const value = valRes.ok && valRes.value !== undefined ? valRes.value : fallbackNum;
+          const exprText = expr || fallbackNum.toString();
+          return { expr: exprText, value };
+        };
+
+        for (const p of scene.points ?? []) {
+          const x = ensureExpr(p.xExpr, p.xValue);
+          const y = ensureExpr(p.yExpr, p.yValue);
+          nextScene.points[p.id] = {
+            id: p.id,
+            type: "point",
+            label: p.label ?? p.id,
+            xExpr: x.expr,
+            yExpr: y.expr,
+            xEval: makeParsedExpressionFallback(x.expr, x.value),
+            yEval: makeParsedExpressionFallback(y.expr, y.value),
+            x: x.value,
+            y: y.value,
+          } as Point;
+        }
+
+        for (const s of scene.segments ?? []) {
+          if (!nextScene.points[s.p1Id] || !nextScene.points[s.p2Id]) continue;
+          const a = nextScene.points[s.p1Id];
+          const b = nextScene.points[s.p2Id];
+          nextScene.segments[s.id] = {
+            id: s.id,
+            type: "segment",
+            startPointId: s.p1Id,
+            endPointId: s.p2Id,
+            label: s.label ?? `${a.label ?? a.id}${b.label ?? b.id}`,
+          } as Segment;
+        }
+
+        for (const c of scene.circles ?? []) {
+          const center = nextScene.points[c.centerId];
+          if (!center) continue;
+          const rexpr = (c.radiusExpr ?? c.radiusValue.toString()).trim();
+          const rParsed = rexpr ? parseSimpleExpr(rexpr) : { ok: false } as const;
+          const radius = rParsed.ok && rParsed.value !== undefined ? rParsed.value : c.radiusValue;
+          nextScene.circles[c.id] = {
+            id: c.id,
+            type: "circle",
+            centerPointId: c.centerId,
+            radiusExpr: rexpr || c.radiusValue.toString(),
+            radiusEval: makeParsedExpressionFallback(rexpr || c.radiusValue.toString(), radius),
+            radius,
+          } as Circle;
+        }
+
+        for (const r of scene.relations ?? []) {
+          const entities = (r.entities ?? []).map((eid) => {
+            const idx = eid.indexOf(":");
+            return idx >= 0 ? eid.slice(idx + 1) : eid;
+          });
+          nextScene.relations[r.id] = {
+            id: r.id,
+            type: "relation",
+            relationType: r.type as RelationType,
+            entityIds: entities,
+            source: (r as any).source ?? "deterministic",
+          } as Relation;
+        }
+
+        for (const cmp of scene.composites ?? []) {
+          const children = Array.from(new Set([...(cmp.points ?? []), ...(cmp.segments ?? []), ...(cmp.relations ?? [])]));
+          nextScene.composites[cmp.id] = {
+            id: cmp.id,
+            type: "composite",
+            label: cmp.type,
+            children,
+            ownsPoints: false,
+          } as CompositeShape;
+        }
+
+        this.scene = nextScene;
+
+        const derived = deriveCountersFromScene(this.scene);
+        this.nextIdCounter = derived.nextIdCounter;
+        this.nextLabelIndex = derived.nextLabelIndex;
+        this.selectedId = null;
+
+        this.aiStatus = "idle";
+        this.aiResult = null;
+        this.aiError = null;
+
+        this.recomputeDeterministicRelations();
+        this.bumpSceneRevision();
+        return { ok: true };
+      } catch (e: any) {
+        return { ok: false, message: e?.message ?? "云加载失败" };
       }
     },
 

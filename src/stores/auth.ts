@@ -1,9 +1,28 @@
 import { defineStore } from "pinia";
+import {
+  clearAuthTokens,
+  loginApi,
+  logoutApi,
+  meApi,
+  refreshApi,
+  setAuthTokens,
+} from "@/api/backend";
 
 interface AuthState {
   loggedIn: boolean;
   userName: string | null;
   token: string | null;
+  csrfToken: string | null;
+  userId: string | null;
+  lastError: string | null;
+  loading: boolean;
+}
+
+export type AuthResult = { ok: true } | { ok: false; message: string };
+
+function normalizeName(name?: string | null): string {
+  const trimmed = name?.trim();
+  return trimmed && trimmed.length > 0 ? trimmed : "访客";
 }
 
 export const useAuthStore = defineStore("auth", {
@@ -11,17 +30,75 @@ export const useAuthStore = defineStore("auth", {
     loggedIn: false,
     userName: null,
     token: null,
+    csrfToken: null,
+    userId: null,
+    lastError: null,
+    loading: false,
   }),
   actions: {
-    login(name?: string) {
+    setSession(accessToken: string, csrf?: string | null) {
+      this.token = accessToken;
+      this.csrfToken = csrf ?? null;
       this.loggedIn = true;
-      this.userName = name?.trim() || "访客";
-      this.token = "mock-token";
+      this.lastError = null;
+      setAuthTokens({ accessToken, csrfToken: csrf ?? null });
     },
-    logout() {
+    clearSession() {
       this.loggedIn = false;
       this.userName = null;
       this.token = null;
+      this.csrfToken = null;
+      this.userId = null;
+      clearAuthTokens();
+    },
+    async login(credentials?: { username?: string; password?: string }): Promise<AuthResult> {
+      this.loading = true;
+      const username = credentials?.username?.trim() || "demo";
+      const password = credentials?.password ?? "demo";
+      const res = await loginApi({ username, password });
+      this.loading = false;
+
+      if (!res.ok) {
+        this.lastError = res.message;
+        this.clearSession();
+        return { ok: false, message: res.message };
+      }
+
+      this.userName = normalizeName(res.data.user?.name || res.data.user?.id || username);
+      this.userId = res.data.user?.id ?? null;
+      this.setSession(res.data.accessToken, res.csrfToken ?? this.csrfToken);
+      return { ok: true };
+    },
+    async refresh(): Promise<AuthResult> {
+      if (!this.csrfToken) return { ok: false, message: "缺少 CSRF Token，请重新登录" };
+      const res = await refreshApi();
+      if (!res.ok) {
+        this.lastError = res.message;
+        this.clearSession();
+        return { ok: false, message: res.message };
+      }
+
+      this.setSession(res.data.accessToken, res.csrfToken ?? this.csrfToken);
+      return { ok: true };
+    },
+    async fetchMe(): Promise<AuthResult> {
+      if (!this.token) return { ok: false, message: "未登录" };
+      const res = await meApi();
+      if (!res.ok) {
+        this.lastError = res.message;
+        return { ok: false, message: res.message };
+      }
+      this.userName = normalizeName(res.data.name ?? res.data.id);
+      this.userId = res.data.id;
+      return { ok: true };
+    },
+    async logout(): Promise<void> {
+      try {
+        await logoutApi();
+      } catch {
+        // ignore network errors on logout
+      }
+      this.clearSession();
     },
   },
 });

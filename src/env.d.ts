@@ -13,6 +13,7 @@ interface ImportMetaEnv {
   readonly VITE_REASON_API_TIMEOUT_MS?: string;
   readonly VITE_REASON_API_MAX_RETRY?: string;
   readonly VITE_REASON_ALLOW_MOCK_FALLBACK?: string;
+  readonly VITE_API_BASE_URL?: string;
 }
 
 interface ImportMeta {
