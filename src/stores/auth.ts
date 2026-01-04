@@ -5,6 +5,7 @@ import {
   logoutApi,
   meApi,
   refreshApi,
+  registerApi,
   setAuthTokens,
   setAuthTokenSink,
   setAuthFailureSink,
@@ -20,7 +21,7 @@ interface AuthState {
   loading: boolean;
 }
 
-export type AuthResult = { ok: true } | { ok: false; message: string };
+export type AuthResult = { ok: true } | { ok: false; message: string; code?: string; retryAfterMs?: number | null };
 
 function normalizeName(name?: string | null): string {
   const trimmed = name?.trim();
@@ -64,7 +65,7 @@ export const useAuthStore = defineStore("auth", {
         if (!res.ok) {
           this.lastError = res.message;
           this.clearSession(true);
-          return { ok: false, message: res.message };
+          return { ok: false, message: res.message, code: res.code, retryAfterMs: res.retryAfterMs };
         }
 
         if (!res.data || !res.data.accessToken) {
@@ -80,6 +81,39 @@ export const useAuthStore = defineStore("auth", {
         return { ok: true };
       } catch (err) {
         const message = err instanceof Error ? err.message : "登录请求失败，请检查网络或后端服务";
+        this.clearSession(true);
+        this.lastError = message;
+        return { ok: false, message };
+      } finally {
+        this.loading = false;
+      }
+    },
+    async register(credentials: { username: string; password: string; name?: string }): Promise<AuthResult> {
+      this.loading = true;
+      try {
+        const username = credentials.username.trim();
+        const password = credentials.password;
+        const res = await registerApi({ username, password, name: credentials.name });
+
+        if (!res.ok) {
+          this.lastError = res.message;
+          this.clearSession(true);
+          return { ok: false, message: res.message, code: res.code, retryAfterMs: res.retryAfterMs };
+        }
+
+        if (!res.data || !res.data.accessToken) {
+          const message = "注册响应缺少凭证，可能是后端未启动或 API 代理未生效";
+          this.lastError = message;
+          this.clearSession(true);
+          return { ok: false, message };
+        }
+
+        this.userName = normalizeName(res.data.user?.name || res.data.user?.id || username);
+        this.userId = res.data.user?.id ?? null;
+        this.setSession(res.data.accessToken, res.csrfToken ?? this.csrfToken);
+        return { ok: true };
+      } catch (err) {
+        const message = err instanceof Error ? err.message : "注册请求失败，请检查网络或后端服务";
         this.clearSession(true);
         this.lastError = message;
         return { ok: false, message };

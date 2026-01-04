@@ -30,6 +30,12 @@ export interface LoginResponse {
   user: { id: string; name: string; avatar?: string | null };
 }
 
+export interface RegisterRequest {
+  username: string;
+  password: string;
+  name?: string;
+}
+
 export interface RefreshResponse {
   accessToken: string;
   expiresIn: number;
@@ -246,6 +252,10 @@ async function refreshAccessToken(): Promise<boolean> {
 
 export async function loginApi(payload: { username: string; password: string }): Promise<ApiResult<LoginResponse>> {
   return apiRequest<LoginResponse>("/auth/login", { method: "POST", body: payload });
+}
+
+export async function registerApi(payload: RegisterRequest): Promise<ApiResult<LoginResponse>> {
+  return apiRequest<LoginResponse>("/auth/register", { method: "POST", body: payload });
 }
 
 export async function refreshApi(): Promise<ApiResult<RefreshResponse>> {

@@ -123,33 +123,49 @@
                   class="absolute inset-0 flex items-start sm:items-center justify-center px-3 sm:px-6 py-16 sm:py-0 pointer-events-none"
                 >
                   <div
-                    class="w-full max-w-sm rounded-lg border border-surface bg-surface shadow-lg overflow-hidden p-4 sm:p-5 space-y-2 pointer-events-auto"
+                    class="w-full max-w-sm rounded-lg border border-surface bg-surface shadow-lg overflow-hidden p-4 sm:p-5 space-y-3 pointer-events-auto"
                     @click.stop
                   >
-                  <div class="text-[12px] text-secondary font-semibold">登录后端</div>
-                  <div class="text-[12px] text-secondary truncate" :title="backendBaseUrl">后端：{{ backendBaseUrl }}</div>
-                  <label class="flex items-center gap-3 text-sm text-secondary">
-                    <span class="min-w-[60px] text-right">用户名</span>
-                    <input v-model="loginName" class="input flex-1 text-sm h-10" type="text" autocomplete="username" />
-                  </label>
-                  <label class="flex items-center gap-3 text-sm text-secondary">
-                    <span class="min-w-[60px] text-right">密码</span>
-                    <input v-model="loginPass" class="input flex-1 text-sm h-10" type="password" autocomplete="current-password" />
-                  </label>
-                  <div class="text-[12px] text-secondary leading-snug">
-                    未注册账号会自动创建，密码即登录密码。请使用 8 位以上强密码，勿与其他站点复用。
-                  </div>
-                  <div v-if="loginError" class="text-[12px] text-rose-400">{{ loginError }}</div>
-                  <div class="flex items-center justify-end gap-2 text-sm">
-                    <button type="button" class="btn-ghost px-3 py-1" @click="loginFormOpen = false">取消</button>
-                    <button
-                      type="button"
-                      class="btn-primary px-4 py-1.5"
-                      :disabled="loginLoading"
-                      @click="handleLogin"
-                    >{{ loginLoading ? "登录中" : "登录" }}</button>
-                  </div>
-                  </div>
+                    <div class="flex items-center justify-between text-[12px] text-secondary font-semibold">
+                      <span>{{ authMode === "login" ? "登录后端" : "注册并登录" }}</span>
+                      <div class="inline-flex rounded-md border border-surface overflow-hidden text-xs">
+                        <button
+                          type="button"
+                          class="px-2 py-1"
+                          :class="authMode === 'login' ? 'bg-surface-strong text-primary' : 'text-secondary'"
+                          @click="switchAuthMode('login')"
+                        >登录</button>
+                        <button
+                          type="button"
+                          class="px-2 py-1"
+                          :class="authMode === 'register' ? 'bg-surface-strong text-primary' : 'text-secondary'"
+                          @click="switchAuthMode('register')"
+                        >注册</button>
+                      </div>
+                    </div>
+                    <div class="text-[12px] text-secondary truncate" :title="backendBaseUrl">后端：{{ backendBaseUrl }}</div>
+                    <label class="flex items-center gap-3 text-sm text-secondary">
+                      <span class="min-w-[60px] text-right">用户名</span>
+                      <input v-model="loginName" class="input flex-1 text-sm h-10" type="text" autocomplete="username" />
+                    </label>
+                    <label class="flex items-center gap-3 text-sm text-secondary">
+                      <span class="min-w-[60px] text-right">密码</span>
+                      <input v-model="loginPass" class="input flex-1 text-sm h-10" type="password" autocomplete="current-password" />
+                    </label>
+                    <div class="text-[12px] text-secondary leading-snug">
+                      {{ authMode === "login" ? "已注册请登录；若失败可切换注册。" : "密码需至少 6 位，注册后自动登录。" }}
+                    </div>
+                    <div v-if="loginError" class="text-[12px] text-rose-400">{{ loginError }}</div>
+                    <div class="flex items-center justify-end gap-2 text-sm">
+                      <button type="button" class="btn-ghost px-3 py-1" @click="loginFormOpen = false">取消</button>
+                      <button
+                        type="button"
+                        class="btn-primary px-4 py-1.5"
+                        :disabled="loginLoading"
+                        @click="handleAuthSubmit"
+                      >{{ loginLoading ? (authMode === "login" ? "登录中" : "注册中") : (authMode === "login" ? "登录" : "注册") }}</button>
+                    </div>
+                    </div>
                 </div>
               </div>
             </Teleport>
@@ -498,6 +514,7 @@ const authStatus = computed(() => ({
   csrfReady: Boolean(auth.csrfToken),
 }));
 const loginFormOpen = ref(false);
+const authMode = ref<"login" | "register">("login");
 const loginName = ref("demo");
 const loginPass = ref("demo");
 const loginError = ref<string | null>(null);
@@ -531,20 +548,35 @@ function toggleLoginForm() {
   loginError.value = null;
 }
 
-async function handleLogin() {
+function switchAuthMode(mode: "login" | "register") {
+  authMode.value = mode;
+  loginError.value = null;
+}
+
+function formatAuthError(message: string, code?: string, retryAfterMs?: number | null): string {
+  if (code === "USER_EXISTS") return "用户名已存在，请更换";
+  if (code === "PASSWORD_WEAK") return "密码过短，至少 6 位";
+  if (code === "AUTH_INVALID") return "用户名或密码不正确";
+  if (code === "RATE_LIMITED" && retryAfterMs) return `操作过于频繁，请 ${Math.ceil(retryAfterMs / 1000)} 秒后重试`;
+  return message;
+}
+
+async function handleAuthSubmit() {
   loginError.value = null;
   loginLoading.value = true;
   try {
-    const res = await auth.login({ username: loginName.value, password: loginPass.value });
+    const payload = { username: loginName.value, password: loginPass.value };
+    const res = authMode.value === "login" ? await auth.login(payload) : await auth.register(payload);
     if (!res.ok) {
-      loginError.value = res.message;
-      toast.error(`登录失败：${res.message}`);
+      const friendly = formatAuthError(res.message, res.code, res.retryAfterMs);
+      loginError.value = friendly;
+      toast.error(`${authMode.value === "login" ? "登录" : "注册"}失败：${friendly}`);
       return;
     }
     loginFormOpen.value = false;
     await auth.fetchMe();
   } catch (err) {
-    const message = err instanceof Error ? err.message : "登录请求失败，请检查网络或后端服务";
+    const message = err instanceof Error ? err.message : `${authMode.value === "login" ? "登录" : "注册"}请求失败，请检查网络或后端服务`;
     loginError.value = message;
     toast.error(message);
   } finally {
