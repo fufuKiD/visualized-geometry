@@ -127,6 +127,9 @@
                 <span>密码</span>
                 <input v-model="loginPass" class="input" type="password" autocomplete="current-password" />
               </label>
+              <div class="text-[10px] text-secondary leading-snug">
+                未注册账号会自动创建，密码即登录密码。请使用 8 位以上强密码，勿与其他站点复用。
+              </div>
               <div v-if="loginError" class="text-[11px] text-rose-400">{{ loginError }}</div>
               <div class="flex items-center justify-end gap-2 text-xs">
                 <button type="button" class="btn-ghost px-2 py-1" @click="loginFormOpen = false">取消</button>
