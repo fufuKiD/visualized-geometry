@@ -22,6 +22,8 @@ export type ReasonerRuntimeInfo = {
   endpoint?: string;
   allowMockFallback: boolean;
   mode: "api-only" | "api-with-fallback" | "mock-only";
+  timeoutMs: number;
+  maxRetry: number;
 };
 
 function parseBool(raw: any, fallback: boolean): boolean {
@@ -90,6 +92,8 @@ export function getReasonerRuntimeInfo(): ReasonerRuntimeInfo {
     endpoint: cfg.endpoint,
     allowMockFallback: cfg.allowMockFallback,
     mode,
+    timeoutMs: cfg.timeoutMs,
+    maxRetry: cfg.maxRetry,
   };
 }
 

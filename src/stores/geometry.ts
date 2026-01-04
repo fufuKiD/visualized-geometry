@@ -24,6 +24,7 @@ import {
   ReasonerApiError,
   runReasoningWithFallback,
 } from "@/ai/reasoner";
+import { validateReasoningResult } from "@/ui/utils/validateReasoningResult";
 import { createComposite } from "@/core/geometry/composite";
 import type {
   ReasoningRequestV1,
@@ -2150,10 +2151,15 @@ export const useGeometryStore = defineStore("geometry", {
           question,
         };
 
-        this.aiResult = await runReasoningWithFallback(req, {
+        const raw = await runReasoningWithFallback(req, {
           allowMockFallback: this.aiOptions.allowMockFallback,
           maxRetry: this.aiOptions.maxRetry,
         });
+        const validated = validateReasoningResult(raw, undefined);
+        if (!validated.ok) {
+          throw new Error(validated.message);
+        }
+        this.aiResult = validated.data;
         this.aiStatus = "success";
 
         const durationMs = startedAt !== null ? Math.round(performance.now() - startedAt) : null;

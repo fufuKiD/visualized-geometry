@@ -21,26 +21,26 @@
     <div class="rounded border border-surface bg-surface p-2 text-xs flex flex-wrap gap-3 items-center">
       <span class="text-secondary">当前模式：</span>
       <span
-        class="px-2 py-1 rounded bg-emerald-900/60 border border-emerald-700 text-emerald-100"
-        v-if="runtimeInfo.mode === 'api-only'"
+        class="px-2 py-1 rounded"
+        :class="{
+          'bg-emerald-900/60 border border-emerald-700 text-emerald-100': runtimeInfo.mode === 'api-only',
+          'bg-blue-900/60 border border-blue-700 text-blue-100': runtimeInfo.mode === 'api-with-fallback',
+          'bg-amber-900/60 border border-amber-700 text-amber-100': runtimeInfo.mode === 'mock-only',
+        }"
       >
-        仅真实 API（无回退）
-      </span>
-      <span
-        class="px-2 py-1 rounded bg-blue-900/60 border border-blue-700 text-blue-100"
-        v-else-if="runtimeInfo.mode === 'api-with-fallback'"
-      >
-        API 优先，允许回退
-      </span>
-      <span
-        class="px-2 py-1 rounded bg-amber-900/60 border border-amber-700 text-amber-100"
-        v-else
-      >
-        仅本地 mock
+        {{ modeLabel }}
       </span>
 
       <span class="text-secondary" v-if="runtimeInfo.endpoint">
         目标：{{ runtimeInfo.endpoint }}
+      </span>
+
+      <span class="text-secondary" v-if="runtimeInfo.timeoutMs">
+        超时：{{ runtimeInfo.timeoutMs }} ms
+      </span>
+
+      <span class="text-secondary" v-if="runtimeInfo.maxRetry">
+        重试：{{ runtimeInfo.maxRetry }} 次
       </span>
 
       <span class="text-secondary" v-if="aiMeta.durationMs !== null">
@@ -190,6 +190,7 @@ import { computed, ref } from "vue";
 import { useGeometryStore } from "@/stores/geometry";
 import type { EntityRef, ExportRelation, RelationType } from "@/ai/contracts";
 import { getReasonerRuntimeInfo } from "@/ai/reasoner";
+import { validateReasoningResult } from "@/ui/utils/validateReasoningResult";
 
 const geometry = useGeometryStore();
 const selectedId = computed(() => geometry.selectedId);
@@ -203,6 +204,11 @@ const runtimeInfo = computed(() => getReasonerRuntimeInfo());
 const aiOptions = computed(() => geometry.aiOptions);
 const aiOptionsDefaults = computed(() => geometry.aiOptionsDefaults);
 const aiMeta = computed(() => geometry.aiMeta);
+const modeLabel = computed(() => {
+  if (runtimeInfo.value.mode === "api-only") return "仅真实 API";
+  if (runtimeInfo.value.mode === "api-with-fallback") return "API 优先，允许回退";
+  return "仅本地 mock";
+});
 
 const sampleSceneMessage = ref("");
 const sampleSceneError = ref("");
