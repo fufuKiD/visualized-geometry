@@ -464,6 +464,8 @@
           </button>
         </div>
 
+        <div v-if="isCloudLoading" class="text-[11px] text-sky-300">云列表加载中…</div>
+
         <div v-if="!auth.loggedIn" class="text-[11px] text-amber-300 bg-amber-500/10 border border-amber-500/30 px-2 py-1 rounded">
           云存储需登录，请先使用右上角的登录入口。
         </div>
@@ -492,6 +494,7 @@
             class="text-xs px-2 py-1 rounded border border-slate-600 hover:border-sky-500/70 hover:bg-slate-800/60"
             type="button"
             @click="onCloudSave"
+            :disabled="!auth.loggedIn"
           >云保存（需登录）</button>
 
           <button
@@ -552,16 +555,26 @@
             >
               <div class="flex items-center justify-between gap-2">
                 <div class="min-w-0">
-                  <div class="text-sm text-slate-100 truncate">
-                    {{ s.name }}
+                  <div class="flex items-center gap-2 text-sm text-slate-100 truncate">
+                    <span class="truncate">{{ s.name }}</span>
+                    <span
+                      class="px-1 rounded border text-[10px]"
+                      :class="s.source === 'cloud'
+                        ? 'border-emerald-500/50 text-emerald-200 bg-emerald-500/10'
+                        : 'border-slate-600 text-slate-200 bg-slate-700/30'"
+                    >{{ s.source === 'cloud' ? '云' : '本地' }}</span>
                     <span
                       v-if="geometry.lastOpenedId === s.id"
-                      class="ml-2 text-[10px] text-sky-300"
+                      class="text-[10px] text-sky-300"
                       >● 当前</span
                     >
                   </div>
-                  <div class="text-[11px] text-slate-400 font-mono truncate">
-                    {{ s.id }} · {{ s.updatedAt }}
+                  <div class="text-[11px] text-slate-400 font-mono flex flex-wrap items-center gap-2 truncate">
+                    <span class="truncate">{{ s.id }}</span>
+                    <span>|</span>
+                    <span class="truncate">{{ s.updatedAt }}</span>
+                    <span v-if="s.size !== undefined" class="truncate">{{ formatSize(s.size) }}</span>
+                    <span v-if="s.version !== undefined" class="truncate">v{{ s.version }}</span>
                   </div>
                 </div>
 
@@ -1003,6 +1016,13 @@ const sceneJson = computed(() => {
   if (res.ok && res.json) return res.json;
   return res.message ?? "";
 });
+
+function formatSize(bytes?: number): string {
+  if (bytes === undefined || bytes === null || Number.isNaN(bytes)) return "";
+  if (bytes >= 1024 * 1024) return `${(bytes / 1024 / 1024).toFixed(2)} MB`;
+  if (bytes >= 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${bytes} B`;
+}
 
 const sceneDsl = computed(() => {
   const parts: string[] = [];
