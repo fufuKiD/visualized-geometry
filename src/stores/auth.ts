@@ -7,6 +7,7 @@ import {
   refreshApi,
   setAuthTokens,
   setAuthTokenSink,
+  setAuthFailureSink,
 } from "@/api/backend";
 
 interface AuthState {
@@ -44,12 +45,13 @@ export const useAuthStore = defineStore("auth", {
       this.lastError = null;
       setAuthTokens({ accessToken, csrfToken: csrf ?? null });
     },
-    clearSession() {
+    clearSession(keepError = false) {
       this.loggedIn = false;
       this.userName = null;
       this.token = null;
       this.csrfToken = null;
       this.userId = null;
+      if (!keepError) this.lastError = null;
       clearAuthTokens();
     },
     async login(credentials?: { username?: string; password?: string }): Promise<AuthResult> {
@@ -106,6 +108,10 @@ export const useAuthStore = defineStore("auth", {
         this.token = accessToken;
         this.csrfToken = csrfToken ?? null;
         this.loggedIn = Boolean(accessToken);
+      });
+      setAuthFailureSink(() => {
+        this.clearSession(true);
+        this.lastError = "登录已失效，请重新登录";
       });
     },
   },

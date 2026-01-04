@@ -12,6 +12,8 @@ let csrfToken: string | null = null;
 
 type TokenSink = (tokens: { accessToken: string | null; csrfToken?: string | null }) => void;
 let tokenSink: TokenSink | null = null;
+type AuthFailureSink = () => void;
+let authFailureSink: AuthFailureSink | null = null;
 
 const MAX_429_RETRIES = 1;
 const MAX_RETRY_AFTER_MS = 15_000;
@@ -85,6 +87,10 @@ export function setAuthTokenSink(fn: TokenSink | null) {
   tokenSink = fn;
 }
 
+export function setAuthFailureSink(fn: AuthFailureSink | null) {
+  authFailureSink = fn;
+}
+
 export function clearAuthTokens() {
   accessToken = null;
   csrfToken = null;
@@ -109,6 +115,10 @@ function parseRetryAfter(header: string | null): number | null {
 
 function applyCsrfFromHeader(header: string | null) {
   if (header) setCsrfToken(header);
+}
+
+function notifyAuthFailure() {
+  if (authFailureSink) authFailureSink();
 }
 
 type RequestOptions = {
@@ -194,6 +204,9 @@ async function apiRequest<T>(path: string, options: RequestOptions = {}): Promis
         if (refreshed) {
           return attempt({ ...opts, skipAuthRefresh: true }, false, retryCount);
         }
+      }
+      if (isAuthError && opts.auth) {
+        notifyAuthFailure();
       }
       const retryAfterMs = res.status === 429 ? parseRetryAfter(res.headers.get("Retry-After")) : null;
       return normalizeError(res.status, parsed, retryAfterMs);

@@ -168,6 +168,11 @@
               <button
                 type="button"
                 class="w-full text-left px-3 py-2 text-[13px] hover:bg-surface-strong"
+                @click="handleCheckMe"
+              >校验登录（/auth/me）</button>
+              <button
+                type="button"
+                class="w-full text-left px-3 py-2 text-[13px] hover:bg-surface-strong"
                 @click="handleLogoutAndClose"
               >退出登录</button>
             </div>
@@ -482,6 +487,12 @@ const loginName = ref("demo");
 const loginPass = ref("demo");
 const loginError = ref<string | null>(null);
 const loginLoading = ref(false);
+watch(
+  () => auth.lastError,
+  (msg) => {
+    if (msg) toast.error(msg);
+  }
+);
 const userMenuOpen = ref(false);
 const userInitial = computed(() => {
   const name = auth.userName?.trim();
@@ -527,6 +538,15 @@ async function handleLogout() {
 async function handleLogoutAndClose() {
   await handleLogout();
   userMenuOpen.value = false;
+}
+
+async function handleCheckMe() {
+  const res = await auth.fetchMe();
+  if (res.ok) {
+    toast.success("登录有效");
+  } else {
+    toast.error(res.message || "校验失败");
+  }
 }
 
 function toggleUserMenu() {
