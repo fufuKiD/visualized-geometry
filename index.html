@@ -5,8 +5,35 @@
     <link rel="icon" href="/favicon.ico">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Vis Geo</title>
+    <style>
+      /* 预设背景色，防止首屏白闪 */
+      html, body { background: #0b1220; color: #e2e8f0; }
+      body.preload *, body.preload { transition: none !important; }
+    </style>
+    <script>
+      (() => {
+        const stored = localStorage.getItem("vg:user-prefs");
+        let theme = "dark";
+        try {
+          const parsed = stored ? JSON.parse(stored) : null;
+          if (parsed?.theme) theme = parsed.theme;
+        } catch {}
+        const colors = {
+          dark: { bg: "#0b1220", text: "#e2e8f0" },
+          light: { bg: "#f8fafc", text: "#0f172a" },
+          green: { bg: "#d8e0d8", text: "#1f2d26" },
+        }[theme] || { bg: "#0b1220", text: "#e2e8f0" };
+
+        document.documentElement.setAttribute("data-theme", theme);
+        document.documentElement.style.backgroundColor = colors.bg;
+        document.documentElement.style.color = colors.text;
+        document.body?.setAttribute?.("data-theme", theme);
+        document.body && (document.body.style.backgroundColor = colors.bg);
+        document.body && (document.body.style.color = colors.text);
+      })();
+    </script>
   </head>
-  <body>
+  <body class="preload">
     <div id="app"></div>
     <script type="module" src="/src/main.ts"></script>
   </body>

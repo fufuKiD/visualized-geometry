@@ -516,7 +516,7 @@
             class="text-xs px-2 py-1 rounded border border-slate-700 text-slate-300 hover:bg-slate-800/40"
             type="button"
             @click="onCloudLoad"
-          >云加载（需登录）</button>
+          >刷新云列表（需登录）</button>
 
           <input
             ref="importInputRef"

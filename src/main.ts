@@ -10,3 +10,6 @@ const pinia = createPinia();
 app.use(pinia);
 
 app.mount("#app");
+
+// 移除预加载态，恢复过渡效果
+document.body.classList.remove("preload");

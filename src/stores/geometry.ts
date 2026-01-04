@@ -34,7 +34,7 @@ import type {
 } from "@/ai/contracts";
 import type { ExportedSceneV1 } from "@/ai/contracts";
 
-import { VG_SAVE_V1, type PersistedViewStateV1, type SavedRecordV1, type SavedPayloadV1 } from "@/storage/types";
+import { VG_SAVE_V1, nowIso, type PersistedViewStateV1, type SavedRecordV1, type SavedPayloadV1 } from "@/storage/types";
 import { useViewStore } from "@/stores/view";
 
 // ---- 结果类型（让 Toolbar 能拿到 ok / message） ----
