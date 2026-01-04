@@ -143,7 +143,6 @@
                         >注册</button>
                       </div>
                     </div>
-                    <div class="text-[12px] text-secondary truncate" :title="backendBaseUrl">后端：{{ backendBaseUrl }}</div>
                     <label class="flex items-center gap-3 text-sm text-secondary">
                       <span class="min-w-[60px] text-right">用户名</span>
                       <input v-model="loginName" class="input flex-1 text-sm h-10" type="text" autocomplete="username" />
@@ -196,21 +195,6 @@
               >
                 <div class="px-3 py-2 text-[11px] text-secondary border-b border-surface/60">已登录</div>
                 <div class="px-3 py-2 text-sm text-primary truncate">{{ auth.userName }}</div>
-                <div class="px-3 py-2 text-[11px] text-secondary border-t border-surface/60 space-y-1">
-                  <div class="flex items-center justify-between">
-                    <span>后端</span>
-                    <span class="text-[10px] text-primary truncate max-w-[120px]" :title="backendBaseUrl">{{ backendBaseUrl }}</span>
-                  </div>
-                  <div class="flex items-center justify-between">
-                    <span>CSRF</span>
-                    <span :class="authStatus.csrfReady ? 'text-emerald-400' : 'text-rose-400'">{{ authStatus.csrfReady ? '已同步' : '缺失' }}</span>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  class="w-full text-left px-3 py-2 text-[13px] hover:bg-surface-strong"
-                  @click="handleCheckMe"
-                >校验登录（/auth/me）</button>
                 <button
                   type="button"
                   class="w-full text-left px-3 py-2 text-[13px] hover:bg-surface-strong"
@@ -499,7 +483,6 @@ import ModeSwitch from "../../components/ModeSwitch.vue";
 import GeometryToolSelector from "../../components/GeometryToolSelector.vue";
 import { useUiStore, UITheme } from "../../stores/ui";
 import { useAuthStore } from "@/stores/auth";
-import { getApiBaseUrl } from "@/api/backend";
 import { useToastStore } from "@/stores/toast";
 import { CLEAR_SCENE_KEY, type ClearSceneHandler } from "@/ui/composables/useClearScene";
 import { loadUserPrefs, saveUserPrefs } from "@/storage/userPrefs";
@@ -519,11 +502,6 @@ const auth = useAuthStore();
 auth.bindBackendTokenSync();
 const toast = useToastStore();
 const selectedId = computed(() => geometry.selectedId);
-const backendBaseUrl = getApiBaseUrl();
-const authStatus = computed(() => ({
-  loggedIn: auth.loggedIn,
-  csrfReady: Boolean(auth.csrfToken),
-}));
 const loginFormOpen = ref(false);
 const authMode = ref<"login" | "register">("login");
 const loginName = ref("demo");
@@ -606,15 +584,6 @@ async function handleLogout() {
 async function handleLogoutAndClose() {
   await handleLogout();
   userMenuOpen.value = false;
-}
-
-async function handleCheckMe() {
-  const res = await auth.fetchMe();
-  if (res.ok) {
-    toast.success("登录有效");
-  } else {
-    toast.error(res.message || "校验失败");
-  }
 }
 
 function updateUserMenuPosition() {
