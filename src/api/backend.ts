@@ -2,6 +2,7 @@
 export const MAX_SCENE_BYTES = 1_048_576;
 
 const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL ?? "/api").replace(/\/$/, "");
+const AUTH_STORAGE_KEY = "vg:auth:v1";
 
 export function getApiBaseUrl(): string {
   return API_BASE_URL;
@@ -73,19 +74,52 @@ export interface SaveUpsertBody {
   expectedVersion?: number;
 }
 
+function persistAuthTokens(tokens: { accessToken: string | null; csrfToken: string | null }) {
+  try {
+    localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(tokens));
+  } catch {
+    // ignore storage errors (e.g., private mode)
+  }
+}
+
+function clearPersistedAuthTokens() {
+  try {
+    localStorage.removeItem(AUTH_STORAGE_KEY);
+  } catch {
+    /* ignore */
+  }
+}
+
+export function loadStoredAuthTokens(): { accessToken: string | null; csrfToken: string | null } | null {
+  try {
+    const raw = localStorage.getItem(AUTH_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as { accessToken?: string | null; csrfToken?: string | null };
+    return {
+      accessToken: parsed?.accessToken ?? null,
+      csrfToken: parsed?.csrfToken ?? null,
+    };
+  } catch {
+    return null;
+  }
+}
+
 export function setAccessToken(token: string | null) {
   accessToken = token ?? null;
+  persistAuthTokens({ accessToken, csrfToken });
   if (tokenSink) tokenSink({ accessToken, csrfToken });
 }
 
 export function setCsrfToken(token: string | null) {
   csrfToken = token ?? null;
+  persistAuthTokens({ accessToken, csrfToken });
   if (tokenSink) tokenSink({ accessToken, csrfToken });
 }
 
 export function setAuthTokens(tokens: { accessToken: string | null; csrfToken?: string | null }) {
   accessToken = tokens.accessToken ?? null;
   csrfToken = tokens.csrfToken ?? null;
+  persistAuthTokens({ accessToken, csrfToken });
   if (tokenSink) tokenSink({ accessToken, csrfToken });
 }
 
@@ -100,6 +134,8 @@ export function setAuthFailureSink(fn: AuthFailureSink | null) {
 export function clearAuthTokens() {
   accessToken = null;
   csrfToken = null;
+  clearPersistedAuthTokens();
+  if (tokenSink) tokenSink({ accessToken, csrfToken });
 }
 
 function sleep(ms: number): Promise<void> {

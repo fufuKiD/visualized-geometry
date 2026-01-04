@@ -912,7 +912,10 @@ const newX = ref("0");
 const newY = ref("0");
 const createError = ref<string | null>(null);
 
-onMounted(() => {
+onMounted(async () => {
+  // 自动恢复登录会话（使用 refresh cookie + 持久化 CSRF）
+  await auth.bootstrapFromStorage();
+
   // ✅ 刷新/重开页面：自动恢复 lastOpened 或最新存档
   const res = geometry.loadLastOpenedOrLatest();
 

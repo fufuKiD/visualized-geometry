@@ -9,6 +9,7 @@ import {
   setAuthTokens,
   setAuthTokenSink,
   setAuthFailureSink,
+  loadStoredAuthTokens,
 } from "@/api/backend";
 
 interface AuthState {
@@ -121,23 +122,23 @@ export const useAuthStore = defineStore("auth", {
         this.loading = false;
       }
     },
-    async refresh(): Promise<AuthResult> {
+    async refresh(opts?: { silent?: boolean }): Promise<AuthResult> {
       if (!this.csrfToken) return { ok: false, message: "缺少 CSRF Token，请重新登录" };
       const res = await refreshApi();
       if (!res.ok) {
-        this.lastError = res.message;
-        this.clearSession();
+        if (!opts?.silent) this.lastError = res.message;
+        this.clearSession(true);
         return { ok: false, message: res.message };
       }
 
       this.setSession(res.data.accessToken, res.csrfToken ?? this.csrfToken);
       return { ok: true };
     },
-    async fetchMe(): Promise<AuthResult> {
+    async fetchMe(opts?: { silent?: boolean }): Promise<AuthResult> {
       if (!this.token) return { ok: false, message: "未登录" };
       const res = await meApi();
       if (!res.ok) {
-        this.lastError = res.message;
+        if (!opts?.silent) this.lastError = res.message;
         return { ok: false, message: res.message };
       }
       this.userName = normalizeName(res.data.name ?? res.data.id);
@@ -162,6 +163,27 @@ export const useAuthStore = defineStore("auth", {
         this.clearSession(true);
         this.lastError = "登录已失效，请重新登录";
       });
+    },
+    async bootstrapFromStorage(): Promise<void> {
+      const stored = loadStoredAuthTokens();
+      if (stored) {
+        setAuthTokens({ accessToken: stored.accessToken, csrfToken: stored.csrfToken });
+      }
+
+      if (this.token) {
+        const meRes = await this.fetchMe({ silent: true });
+        if (meRes.ok) return;
+      }
+
+      if (this.csrfToken) {
+        const refRes = await this.refresh({ silent: true });
+        if (refRes.ok) {
+          await this.fetchMe({ silent: true });
+          return;
+        }
+      }
+
+      this.clearSession(true);
     },
   },
 });
