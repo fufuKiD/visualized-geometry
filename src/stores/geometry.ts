@@ -34,8 +34,7 @@ import type {
 } from "@/ai/contracts";
 import type { ExportedSceneV1 } from "@/ai/contracts";
 
-import { sceneStorage } from "@/storage/sceneStorage";
-import type { SaveIndexEntryV1, PersistedViewStateV1 } from "@/storage/types";
+import { VG_SAVE_V1, type PersistedViewStateV1, type SavedRecordV1, type SavedPayloadV1 } from "@/storage/types";
 import { useViewStore } from "@/stores/view";
 
 // ---- 结果类型（让 Toolbar 能拿到 ok / message） ----
@@ -236,6 +235,40 @@ function safeClearLastOpened() {
 
 const AI_OPTIONS_KEY = "vg:ai_options:v1";
 
+const AUTOSAVE_KEY = "vg:autosave:v1";
+
+function readAutosave(): SavedRecordV1 | null {
+  try {
+    const raw = localStorage.getItem(AUTOSAVE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== "object") return null;
+    if (parsed.version !== VG_SAVE_V1) return null;
+    if (typeof parsed.id !== "string" || typeof parsed.name !== "string") return null;
+    if (typeof parsed.createdAt !== "string" || typeof parsed.updatedAt !== "string") return null;
+    if (!parsed.payload || typeof parsed.payload !== "object") return null;
+    return parsed as SavedRecordV1;
+  } catch {
+    return null;
+  }
+}
+
+function writeAutosave(record: SavedRecordV1): void {
+  try {
+    localStorage.setItem(AUTOSAVE_KEY, JSON.stringify(record));
+  } catch {
+    // ignore persistence errors
+  }
+}
+
+function clearAutosave(): void {
+  try {
+    localStorage.removeItem(AUTOSAVE_KEY);
+  } catch {
+    // ignore
+  }
+}
+
 type AiOptions = { allowMockFallback: boolean; maxRetry: number };
 
 function readAiOptionsFromStorage(defaults: AiOptions): AiOptions {
@@ -258,6 +291,8 @@ function persistAiOptions(options: AiOptions) {
     // ignore
   }
 }
+
+const AUTOSAVE_DEBOUNCE_MS = 800;
 
 // ✅ Export JSON 版本
 const VG_EXPORT_V1 = "VG_SCENE_EXPORT_V1";
@@ -465,6 +500,9 @@ export type GeometryTool = "point" | "segment" | "circle" | "composite";
 
 const API_DEFAULTS = getApiConfig();
 
+let autosaveTimer: ReturnType<typeof setTimeout> | null = null;
+let pendingAutosave: SavedRecordV1 | null = null;
+
 export const useGeometryStore = defineStore("geometry", {
   state: () => ({
     scene: createEmptyScene(),
@@ -554,6 +592,71 @@ export const useGeometryStore = defineStore("geometry", {
       }
 
       this.bumpSceneRevision();
+    },
+
+    capturePayload(): SavedPayloadV1 {
+      const viewStore = useViewStore();
+      return {
+        scene: this.scene,
+        view: {
+          center: { ...viewStore.center },
+          zoom: viewStore.zoom,
+        },
+        ui: {
+          nextIdCounter: this.nextIdCounter,
+          nextLabelIndex: this.nextLabelIndex,
+          currentTool: this.currentTool,
+          selectedId: this.selectedId,
+        },
+      };
+    },
+
+    scheduleAutosave() {
+      const previous = readAutosave();
+      const createdAt = previous?.createdAt ?? nowIso();
+      const record: SavedRecordV1 = {
+        version: VG_SAVE_V1,
+        id: previous?.id ?? "autosave",
+        name: previous?.name ?? "自动保存",
+        createdAt,
+        updatedAt: nowIso(),
+        payload: this.capturePayload(),
+      };
+
+      pendingAutosave = record;
+      if (autosaveTimer) clearTimeout(autosaveTimer);
+      autosaveTimer = setTimeout(() => {
+        if (!pendingAutosave) return;
+        writeAutosave(pendingAutosave);
+        safeSetLastOpened(pendingAutosave.id);
+        this.lastOpenedId = pendingAutosave.id;
+        autosaveTimer = null;
+      }, AUTOSAVE_DEBOUNCE_MS);
+    },
+
+    flushAutosave(immediate?: boolean) {
+      if (autosaveTimer) {
+        clearTimeout(autosaveTimer);
+        autosaveTimer = null;
+      }
+      const record = pendingAutosave ?? {
+        version: VG_SAVE_V1,
+        id: "autosave",
+        name: "自动保存",
+        createdAt: nowIso(),
+        updatedAt: nowIso(),
+        payload: this.capturePayload(),
+      };
+      pendingAutosave = record;
+      if (immediate) {
+        writeAutosave(record);
+        safeSetLastOpened(record.id);
+        this.lastOpenedId = record.id;
+      } else {
+        writeAutosave(record);
+        safeSetLastOpened(record.id);
+        this.lastOpenedId = record.id;
+      }
     },
 
     undo(): { ok: boolean; message?: string } {
@@ -1312,46 +1415,10 @@ export const useGeometryStore = defineStore("geometry", {
 
     bumpSceneRevision() {
       this.sceneRevision++;
+      this.scheduleAutosave();
     },
 
-    listLocalSaves(): SaveIndexEntryV1[] {
-      return sceneStorage.list();
-    },
-
-    saveToLocal(name?: string): StorageResult {
-      try {
-        const viewStore = useViewStore();
-
-        const payload = {
-          scene: this.scene,
-          view: {
-            center: { ...viewStore.center },
-            zoom: viewStore.zoom,
-          } as PersistedViewStateV1,
-          ui: {
-            nextIdCounter: this.nextIdCounter,
-            nextLabelIndex: this.nextLabelIndex,
-            currentTool: this.currentTool,
-            selectedId: this.selectedId,
-          },
-        };
-
-        const rec = sceneStorage.put({ name, payload });
-
-        // ✅ 记录“上次打开/保存”
-        safeSetLastOpened(rec.id);
-        this.lastOpenedId = rec.id;
-
-        return { ok: true, id: rec.id };
-      } catch (e: any) {
-        return { ok: false, message: e?.message ?? String(e) };
-      }
-    },
-
-    loadFromLocal(id: string, options?: HistoryOptions): StorageResult {
-      const rec = sceneStorage.get(id);
-      if (!rec) return { ok: false, message: "未找到该保存记录（可能已被删除或损坏）" };
-
+    applySavedRecord(rec: SavedRecordV1, options?: HistoryOptions): StorageResult {
       this.pushHistorySnapshot(options);
 
       // 1) scene
@@ -1365,14 +1432,13 @@ export const useGeometryStore = defineStore("geometry", {
         this.currentTool = (ui.currentTool as any) ?? "point";
         this.selectedId = ui.selectedId ?? null;
       } else {
-        // 尝试从 scene 推导计数器，避免后续新建 id/label 冲突
         const derived = deriveCountersFromScene(this.scene);
         this.nextIdCounter = derived.nextIdCounter;
         this.nextLabelIndex = derived.nextLabelIndex;
         this.selectedId = null;
       }
 
-      // 3) 安全清 AI（避免旧 aiResult/scene 不一致）
+      // 3) 清 AI 状态，避免旧结果与场景不匹配
       this.aiStatus = "idle";
       this.aiResult = null;
       this.aiError = null;
@@ -1387,51 +1453,16 @@ export const useGeometryStore = defineStore("geometry", {
         viewStore.setView(view.center, view.zoom);
       }
 
-      // ✅ 记录“上次打开”
-      safeSetLastOpened(id);
-      this.lastOpenedId = id;
-
+      safeSetLastOpened(rec.id);
+      this.lastOpenedId = rec.id;
       this.bumpSceneRevision();
       return { ok: true };
     },
 
-    // ✅ FR9.2：启动时自动恢复（优先 lastOpened，否则最新一条）
-    loadLastOpenedOrLatest(): StorageResult {
-      const last = safeGetLastOpened();
-      if (last) {
-        const r = this.loadFromLocal(last);
-        if (r.ok) return r;
-        safeClearLastOpened();
-        this.lastOpenedId = null;
-      }
-
-      const list = this.listLocalSaves();
-      if (list.length > 0) {
-        const sorted = [...list].sort((a, b) => {
-          const ta = Date.parse(a.updatedAt as any);
-          const tb = Date.parse(b.updatedAt as any);
-          if (!Number.isFinite(ta) || !Number.isFinite(tb)) return 0;
-          return tb - ta;
-        });
-        return this.loadFromLocal(sorted[0].id);
-      }
-
-      return { ok: false, message: "暂无可恢复的存档" };
-    },
-
-    deleteLocalSave(id: string): StorageResult {
-      try {
-        sceneStorage.delete(id);
-
-        if (safeGetLastOpened() === id) {
-          safeClearLastOpened();
-          this.lastOpenedId = null;
-        }
-
-        return { ok: true };
-      } catch (e: any) {
-        return { ok: false, message: e?.message ?? String(e) };
-      }
+    restoreAutosave(): StorageResult {
+      const rec = readAutosave();
+      if (!rec) return { ok: false, message: "no_autosave" };
+      return this.applySavedRecord(rec, { skipHistory: true });
     },
 
     clearAll(options?: HistoryOptions) {
@@ -1447,7 +1478,9 @@ export const useGeometryStore = defineStore("geometry", {
       this.aiResult = null;
       this.aiError = null;
       this.aiMeta = { durationMs: null, endpoint: getReasonerRuntimeInfo().endpoint ?? null, mode: getReasonerRuntimeInfo().mode, usedMock: null };
-
+      clearAutosave();
+      safeClearLastOpened();
+      this.lastOpenedId = null;
       this.bumpSceneRevision();
     },
 

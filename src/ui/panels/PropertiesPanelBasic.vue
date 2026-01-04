@@ -476,20 +476,11 @@
             v-model="saveName"
             class="w-full rounded border border-slate-700 bg-slate-950/40 px-2 py-1 text-sm text-slate-100 outline-none focus:border-sky-500/70"
             placeholder="Scene name..."
-            @keydown.enter.prevent="onSave"
+            @keydown.enter.prevent="onCloudSave"
           />
         </label>
 
         <div class="flex items-center gap-2 flex-wrap">
-          <button
-            class="text-xs px-2 py-1 rounded border border-slate-600 hover:border-sky-500/70 hover:bg-slate-800/60 disabled:opacity-50"
-            type="button"
-            @click="onSave"
-            :disabled="isSaving"
-          >
-            保存
-          </button>
-
           <button
             class="text-xs px-2 py-1 rounded border border-slate-600 hover:border-sky-500/70 hover:bg-slate-800/60"
             type="button"
@@ -601,7 +592,7 @@
         </div>
 
         <div class="text-[11px] text-slate-500">
-          提示：导入后如果想“刷新还能恢复”，记得点一次“保存”生成存档。
+          提示：页面会自动本地保存，刷新不丢失；登录后可“云保存”同步到服务器。
         </div>
       </div>
     </div>
@@ -980,7 +971,7 @@ watch(
 
 /** FR9 Saves state */
 const saveName = ref("");
-type SaveEntry = SaveIndexEntryV1 & { source: "local" | "cloud"; version?: number; size?: number };
+type SaveEntry = SaveIndexEntryV1 & { source: "cloud"; version?: number; size?: number };
 const saves = ref<SaveEntry[]>([]);
 const isCloudLoading = ref(false);
 const isSaving = ref(false);
@@ -1121,7 +1112,7 @@ async function refreshSaves() {
       isCloudLoading.value = false;
     }
   } else {
-    saves.value = geometry.listLocalSaves().map((s) => ({ ...s, source: "local" as const } satisfies SaveEntry));
+    saves.value = [];
   }
 }
 
@@ -1129,42 +1120,20 @@ onMounted(() => {
   refreshSaves();
 });
 
-async function onSave() {
-  saveMsg.value = null;
-  isSaving.value = true;
-
-  try {
-    const res = geometry.saveToLocal(saveName.value || undefined);
-    saveMsgOk.value = res.ok;
-    saveMsg.value = res.ok ? `已保存（${res.id}）` : (res.message ?? "保存失败");
-    refreshSaves();
-  } finally {
-    isSaving.value = false;
-  }
-}
-
 async function onLoad(id: string) {
   saveMsg.value = null;
 
-  const target = saves.value.find((s) => s.id === id);
+  if (!ensureLoginForCloud()) return;
 
-  if (auth.loggedIn && target?.source === "cloud") {
-    const res = await getSaveApi(id);
-    if (!res.ok) {
-      saveMsgOk.value = false;
-      saveMsg.value = renderApiError(res);
-      return;
-    }
-    const loadRes = geometry.loadFromExportedScene(res.data.sceneJson);
-    saveMsgOk.value = loadRes.ok;
-    saveMsg.value = loadRes.ok ? "已从云加载" : loadRes.message ?? "云加载失败";
+  const res = await getSaveApi(id);
+  if (!res.ok) {
+    saveMsgOk.value = false;
+    saveMsg.value = renderApiError(res);
     return;
   }
-
-  const res = geometry.loadFromLocal(id);
-  saveMsgOk.value = res.ok;
-  saveMsg.value = res.ok ? "已加载" : (res.message ?? "加载失败");
-  refreshSaves();
+  const loadRes = geometry.loadFromExportedScene(res.data.sceneJson);
+  saveMsgOk.value = loadRes.ok;
+  saveMsg.value = loadRes.ok ? "已从云加载" : loadRes.message ?? "云加载失败";
 }
 
 function ensureLoginForCloud(): boolean {
@@ -1215,22 +1184,14 @@ async function onCloudLoad() {
 function onDeleteSave(id: string) {
   saveMsg.value = null;
 
-  const target = saves.value.find((s) => s.id === id);
+  if (!ensureLoginForCloud()) return;
 
-  if (auth.loggedIn && target?.source === "cloud") {
-    (async () => {
-      const res = await deleteSaveApi(id, makeIdempotencyKey());
-      saveMsgOk.value = res.ok;
-      saveMsg.value = res.ok ? "已删除云存档" : renderApiError(res);
-      refreshSaves();
-    })();
-    return;
-  }
-
-  const res = geometry.deleteLocalSave(id);
-  saveMsgOk.value = res.ok;
-  saveMsg.value = res.ok ? "已删除" : (res.message ?? "删除失败");
-  refreshSaves();
+  (async () => {
+    const res = await deleteSaveApi(id, makeIdempotencyKey());
+    saveMsgOk.value = res.ok;
+    saveMsg.value = res.ok ? "已删除云存档" : renderApiError(res);
+    refreshSaves();
+  })();
 }
 
 async function onNewScene() {

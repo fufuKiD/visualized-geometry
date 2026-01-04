@@ -916,8 +916,8 @@ onMounted(async () => {
   // 自动恢复登录会话（使用 refresh cookie + 持久化 CSRF）
   await auth.bootstrapFromStorage();
 
-  // ✅ 刷新/重开页面：自动恢复 lastOpened 或最新存档
-  const res = geometry.loadLastOpenedOrLatest();
+  // ✅ 刷新/重开页面：自动恢复本地 autosave
+  const res = geometry.restoreAutosave();
 
   // 默认回到点工具，避免意外停留在组合/多边形模式
   geometry.setCurrentTool("point");
@@ -925,6 +925,7 @@ onMounted(async () => {
   // 不强制提示，避免打扰；你要排查可以临时打开下面日志
   // console.log("[VG] auto-restore:", res);
   window.addEventListener("keydown", handleGlobalKeydown);
+  window.addEventListener("beforeunload", handleBeforeUnload);
   screenMq = window.matchMedia("(max-width: 639px)");
   syncScreenSize();
   screenMq.addEventListener("change", syncScreenSize);
@@ -932,10 +933,15 @@ onMounted(async () => {
 
 onBeforeUnmount(() => {
   window.removeEventListener("keydown", handleGlobalKeydown);
+  window.removeEventListener("beforeunload", handleBeforeUnload);
   if (screenMq) {
     screenMq.removeEventListener("change", syncScreenSize);
   }
 });
+
+function handleBeforeUnload() {
+  geometry.flushAutosave(true);
+}
 
 function toggleRight() {
   if (ui.mode === "basic") {

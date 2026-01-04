@@ -1,7 +1,7 @@
 import hashlib
 import json
 import base64
-from datetime import datetime, timezone
+from datetime import datetime
 from uuid import uuid4
 from fastapi import APIRouter, Depends, Header, HTTPException, Request, status
 from sqlalchemy import select, func, or_, and_
@@ -148,7 +148,7 @@ async def create_save(
         if _checksum(payload_dict) != body.checksum:
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="VALIDATION_FAILED")
     await _ensure_quota(session, current_user.id, size)
-    now = datetime.now(timezone.utc)
+    now = datetime.utcnow()
     save = Save(
         id=str(uuid4()),
         owner_id=current_user.id,
@@ -170,7 +170,7 @@ async def create_save(
         size=size,
         checksum=body.checksum,
     )
-    response_data = {"id": save.id, "updatedAt": now.isoformat().replace("+00:00", "Z")}
+    response_data = {"id": save.id, "updatedAt": f"{now.isoformat()}Z"}
     await global_idempotency_store.put_if_absent(
         idemp_key,
         {"fingerprint": fingerprint, "response": response_data},
@@ -261,7 +261,7 @@ async def update_save(
     save.size = size
     save.checksum = body.checksum
     save.client_id = body.clientId
-    save.updated_at = datetime.now(timezone.utc)
+    save.updated_at = datetime.utcnow()
     await session.commit()
     audit(
         "storage.update",
@@ -271,7 +271,7 @@ async def update_save(
         size=size,
         checksum=body.checksum,
     )
-    response_data = {"id": save.id, "updatedAt": save.updated_at.isoformat().replace("+00:00", "Z")}
+    response_data = {"id": save.id, "updatedAt": f"{save.updated_at.isoformat()}Z"}
     await global_idempotency_store.put_if_absent(
         idemp_key,
         {"fingerprint": fingerprint, "response": response_data},
