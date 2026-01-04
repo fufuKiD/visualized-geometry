@@ -1,5 +1,8 @@
 import json
+import asyncio
 from app.config import settings
+from app.security import decode_token
+from app.session_store import global_refresh_token_store
 
 
 def _login(client):
@@ -15,6 +18,42 @@ def _login(client):
     cookies = res.cookies
     client.cookies.update(cookies)
     return access, csrf, cookies
+
+
+def test_auth_refresh_invalid_csrf(client):
+    access, csrf, cookies = _login(client)
+    res = client.post(
+        "/auth/refresh",
+        headers={"X-CSRF-Token": "wrong"},
+    )
+    assert res.status_code == 403
+    assert res.json()["code"] == "CSRF_INVALID"
+
+
+def test_auth_refresh_revoked_jti(client):
+    access, csrf, cookies = _login(client)
+    refresh_token = cookies.get("refresh_token")
+    payload = decode_token(refresh_token)
+    jti = payload["jti"]
+    asyncio.run(global_refresh_token_store.revoke(jti))
+
+    res = client.post(
+        "/auth/refresh",
+        headers={"X-CSRF-Token": csrf},
+    )
+    assert res.status_code == 401
+    assert res.json()["code"] == "AUTH_EXPIRED"
+
+
+def test_auth_login_rate_limited(client):
+    # 5 次失败后第 6 次命中限流
+    for _ in range(5):
+        res = client.post("/auth/login", json={"username": "demo", "password": "wrong"})
+        assert res.status_code == 401
+
+    res6 = client.post("/auth/login", json={"username": "demo", "password": "wrong"})
+    assert res6.status_code == 429
+    assert res6.json()["code"] == "RATE_LIMITED"
 
 
 def test_auth_flow_login_refresh_me(client):

@@ -1,6 +1,8 @@
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from jose import JWTError
 from uuid import uuid4
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 from ..schemas import (
     LoginRequest,
     LoginResponse,
@@ -9,34 +11,48 @@ from ..schemas import (
     ErrorEnvelope,
     UserOut,
 )
-from ..security import create_access_token, create_refresh_token, decode_token, csrf_for_jti, verify_csrf
+from ..security import (
+    create_access_token,
+    create_refresh_token,
+    decode_token,
+    csrf_for_jti,
+    verify_csrf,
+    verify_password,
+)
 from ..config import settings
 from ..auth_deps import get_current_user
 from ..logging_utils import audit
 from ..rate_limit import global_rate_limiter, bucket_id
+from ..deps import get_session
+from ..models import User
+from ..session_store import global_refresh_token_store
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
 
 @router.post("/login", response_model=ResponseEnvelope[LoginResponse], responses={401: {"model": ErrorEnvelope}})
-async def login(body: LoginRequest, response: Response, request: Request):
+async def login(body: LoginRequest, response: Response, request: Request, session: AsyncSession = Depends(get_session)):
     ip = request.client.host if request.client else "unknown"
+    username_normalized = body.username.strip().lower()
     retry_after = max(
         await global_rate_limiter.hit(bucket_id("login-ip", ip), limit=5, window_seconds=60),
-        await global_rate_limiter.hit(bucket_id("login-user", body.username.lower()), limit=5, window_seconds=60),
+        await global_rate_limiter.hit(bucket_id("login-user", username_normalized), limit=5, window_seconds=60),
     )
     if retry_after > 0:
         headers = {"Retry-After": str(retry_after)}
         raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail="RATE_LIMITED", headers=headers)
-    if body.username != "demo" or body.password != "demo":
+    result = await session.execute(select(User).where(User.username == username_normalized))
+    user = result.scalar_one_or_none()
+    if not user or not verify_password(body.password, user.password_hash):
         audit("auth.login", "fail", reason="AUTH_INVALID", username=body.username)
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="AUTH_INVALID")
 
-    user = UserOut(id="user-1", name="Demo User", avatar=None)
+    user_out = UserOut(id=user.id, name=user.name, avatar=user.avatar)
     access_token = create_access_token(user.id)
     refresh_jti = str(uuid4())
     refresh_token = create_refresh_token(user.id, refresh_jti)
     cookie_secure = settings.app_env == "prod"
+    await global_refresh_token_store.allow(refresh_jti, settings.refresh_ttl_seconds)
 
     response.set_cookie(
         key="refresh_token",
@@ -50,7 +66,7 @@ async def login(body: LoginRequest, response: Response, request: Request):
     csrf = csrf_for_jti(refresh_jti)
     response.headers["X-CSRF-Token"] = csrf
     audit("auth.login", "ok", userId=user.id)
-    return ResponseEnvelope(ok=True, data=LoginResponse(accessToken=access_token, expiresIn=settings.access_ttl_seconds, user=user))
+    return ResponseEnvelope(ok=True, data=LoginResponse(accessToken=access_token, expiresIn=settings.access_ttl_seconds, user=user_out))
 
 
 @router.post("/refresh", response_model=ResponseEnvelope[RefreshResponse], responses={401: {"model": ErrorEnvelope}, 403: {"model": ErrorEnvelope}})
@@ -75,6 +91,10 @@ async def refresh(request: Request, response: Response):
         if not jti or not sub:
             audit("auth.refresh", "fail", reason="AUTH_INVALID")
             raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="AUTH_INVALID")
+        allowed = await global_refresh_token_store.is_allowed(jti)
+        if not allowed:
+            audit("auth.refresh", "fail", reason="AUTH_EXPIRED", userId=sub)
+            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="AUTH_EXPIRED")
         if not verify_csrf(jti, csrf_header):
             audit("auth.refresh", "fail", reason="CSRF_INVALID", userId=sub)
             raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="CSRF_INVALID")
@@ -96,12 +116,22 @@ async def refresh(request: Request, response: Response):
         path="/auth/refresh",
     )
     response.headers["X-CSRF-Token"] = csrf_for_jti(new_jti)
+    await global_refresh_token_store.rotate(jti, new_jti, settings.refresh_ttl_seconds)
     audit("auth.refresh", "ok", userId=sub)
     return ResponseEnvelope(ok=True, data=RefreshResponse(accessToken=access_token, expiresIn=settings.access_ttl_seconds))
 
 
 @router.post("/logout", response_model=ResponseEnvelope[dict])
-async def logout(response: Response):
+async def logout(request: Request, response: Response):
+    refresh_token = request.cookies.get("refresh_token")
+    if refresh_token:
+        try:
+            payload = decode_token(refresh_token)
+            jti = payload.get("jti")
+            if jti:
+                await global_refresh_token_store.revoke(jti)
+        except Exception:
+            pass
     response.delete_cookie("refresh_token", path="/auth/refresh")
     audit("auth.logout", "ok")
     return {"ok": True}

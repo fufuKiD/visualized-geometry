@@ -12,6 +12,7 @@ from .schemas import ErrorEnvelope
 from .deps import init_db, engine
 from .idempotency import global_idempotency_store
 from .rate_limit import global_rate_limiter
+from .session_store import global_refresh_token_store
 from .logging_utils import setup_logging, gen_request_id
 
 
@@ -42,6 +43,7 @@ async def lifespan(app: FastAPI):
     await engine.dispose()
     await global_idempotency_store.close()
     await global_rate_limiter.close()
+    await global_refresh_token_store.close()
 
 
 def create_app() -> FastAPI:
