@@ -1,5 +1,6 @@
 <template>
   <div class="min-h-screen flex flex-col bg-app text-primary">
+    <ToastHost />
     <!-- 顶部栏：标题 + 模式切换 -->
     <header
       class="flex flex-wrap sm:flex-nowrap items-center justify-between gap-3 sm:gap-4 px-3 sm:px-4 py-2 sm:py-0 border-b border-surface bg-app backdrop-blur"
@@ -414,8 +415,10 @@ import ModeSwitch from "../../components/ModeSwitch.vue";
 import GeometryToolSelector from "../../components/GeometryToolSelector.vue";
 import { useUiStore, UITheme } from "../../stores/ui";
 import { useAuthStore } from "@/stores/auth";
+import { useToastStore } from "@/stores/toast";
 import { CLEAR_SCENE_KEY, type ClearSceneHandler } from "@/ui/composables/useClearScene";
 import { loadUserPrefs, saveUserPrefs } from "@/storage/userPrefs";
+import ToastHost from "@/ui/components/ToastHost.vue";
 
 import PropertiesPanelBasic from "../panels/PropertiesPanelBasic.vue";
 import PropertiesPanelAI from "../panels/PropertiesPanelAI.vue";
@@ -428,6 +431,7 @@ const ui = useUiStore();
 const geometry = useGeometryStore();
 const viewStore = useViewStore();
 const auth = useAuthStore();
+const toast = useToastStore();
 const selectedId = computed(() => geometry.selectedId);
 const userMenuOpen = ref(false);
 const userInitial = computed(() => {
@@ -450,7 +454,7 @@ async function handleLogin() {
   userMenuOpen.value = false;
   const res = await auth.login();
   if (!res.ok) {
-    window.alert(`登录失败：${res.message}`);
+    toast.error(`登录失败：${res.message}`);
     return;
   }
   await auth.fetchMe();
