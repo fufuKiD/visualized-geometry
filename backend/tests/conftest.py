@@ -1,7 +1,8 @@
 import os
 import pathlib
-import shutil
+import asyncio
 import pytest
+from sqlmodel import select
 
 # Set test env before importing app settings
 TEST_DB = "sqlite+aiosqlite:///./test.db"
@@ -22,6 +23,10 @@ os.environ.setdefault("MAX_TOTAL_BYTES_PER_USER", "52428800")
 from fastapi.testclient import TestClient
 from app.rate_limit import global_rate_limiter
 from app.main import app  # noqa: E402
+from app.deps import AsyncSessionLocal, init_db
+from app.models import User
+from app.security import hash_password
+from app.session_store import global_refresh_token_store
 
 
 @pytest.fixture(scope="session", autouse=True)
@@ -35,9 +40,38 @@ def cleanup_db():
         db_path.unlink()
 
 
+@pytest.fixture(scope="session", autouse=True)
+def ensure_schema():
+    asyncio.run(init_db())
+
+
 @pytest.fixture(autouse=True)
 def reset_rate_limiter():
     global_rate_limiter._memory._counts.clear()
+
+
+@pytest.fixture(autouse=True)
+def reset_refresh_store():
+    global_refresh_token_store._memory._data.clear()
+    global_refresh_token_store._redis_failed = True
+    global_refresh_token_store._redis = None
+
+
+@pytest.fixture(autouse=True)
+def seed_demo_user(ensure_schema):
+    async def _seed():
+        async with AsyncSessionLocal() as session:
+            result = await session.execute(select(User).where(User.username == "demo"))
+            user = result.scalar_one_or_none()
+            if not user:
+                user = User(id="user-1", username="demo", name="Demo User", password_hash=hash_password("demo"))
+                session.add(user)
+            else:
+                user.password_hash = hash_password("demo")
+                user.name = "Demo User"
+            await session.commit()
+
+    asyncio.run(_seed())
 
 
 @pytest.fixture()

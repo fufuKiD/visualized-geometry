@@ -6,7 +6,8 @@ from jose import jwt, JWTError
 from passlib.context import CryptContext
 from .config import settings
 
-pwd_ctx = CryptContext(schemes=["bcrypt"], deprecated="auto")
+# pbkdf2_sha256 avoids bcrypt backend quirks on some platforms while remaining strong
+pwd_ctx = CryptContext(schemes=["pbkdf2_sha256"], deprecated="auto")
 
 
 def hash_password(password: str) -> str:
