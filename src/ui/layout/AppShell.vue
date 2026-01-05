@@ -505,8 +505,8 @@ const toast = useToastStore();
 const selectedId = computed(() => geometry.selectedId);
 const loginFormOpen = ref(false);
 const authMode = ref<"login" | "register">("login");
-const loginName = ref("demo");
-const loginPass = ref("demo");
+const loginName = ref("");
+const loginPass = ref("");
 const loginError = ref<string | null>(null);
 const loginLoading = ref(false);
 watch(
@@ -558,7 +558,16 @@ async function handleAuthSubmit() {
   loginError.value = null;
   loginLoading.value = true;
   try {
-    const payload = { username: loginName.value, password: loginPass.value };
+    const username = loginName.value.trim();
+    const password = loginPass.value;
+
+    if (!username || !password) {
+      loginError.value = "请输入用户名和密码";
+      toast.error(loginError.value);
+      return;
+    }
+
+    const payload = { username, password };
     const res = authMode.value === "login" ? await auth.login(payload) : await auth.register(payload);
     if (!res.ok) {
       const friendly = formatAuthError(res.message, res.code, res.retryAfterMs);
@@ -999,6 +1008,13 @@ function handleGlobalKeydown(evt: KeyboardEvent) {
   if (mod && (key === "y" || (evt.shiftKey && key === "z"))) {
     evt.preventDefault();
     onRedo();
+    return;
+  }
+
+  // 快捷键：4 切换到多边形工具（交互创建）
+  if (!mod && !evt.shiftKey && key === "4") {
+    evt.preventDefault();
+    geometry.setCurrentTool("composite");
     return;
   }
 

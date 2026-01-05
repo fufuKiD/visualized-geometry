@@ -59,8 +59,15 @@ export const useAuthStore = defineStore("auth", {
     async login(credentials?: { username?: string; password?: string }): Promise<AuthResult> {
       this.loading = true;
       try {
-        const username = credentials?.username?.trim() || "demo";
-        const password = credentials?.password ?? "demo";
+        const username = credentials?.username?.trim() ?? "";
+        const password = credentials?.password ?? "";
+
+        if (!username || !password) {
+          const message = "请输入用户名和密码";
+          this.lastError = message;
+          this.clearSession(true);
+          return { ok: false, message, code: "AUTH_INVALID" };
+        }
         const res = await loginApi({ username, password });
 
         if (!res.ok) {

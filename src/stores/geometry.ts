@@ -1406,9 +1406,12 @@ export const useGeometryStore = defineStore("geometry", {
 
     setSelectedId(id: string | null) {
       this.selectedId = id;
+      // 仅选中状态改变也触发一次 autosave，避免刷新后回到旧选中项
+      this.scheduleAutosave();
     },
     clearSelection() {
       this.selectedId = null;
+      this.scheduleAutosave();
     },
 
     bumpSceneRevision() {
