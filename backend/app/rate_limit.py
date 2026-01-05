@@ -37,7 +37,14 @@ class RateLimiter:
             return None
         if self._redis is None:
             try:
-                self._redis = redis.from_url(settings.redis_url, encoding="utf-8", decode_responses=True)
+                # Fail fast if Redis 未运行，避免阻塞登录请求
+                self._redis = redis.from_url(
+                    settings.redis_url,
+                    encoding="utf-8",
+                    decode_responses=True,
+                    socket_connect_timeout=0.5,
+                    socket_timeout=0.5,
+                )
             except Exception:
                 self._redis_failed = True
                 return None

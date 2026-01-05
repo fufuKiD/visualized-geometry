@@ -14,7 +14,11 @@ class Settings(BaseSettings):
     database_url: str = Field(..., validation_alias="DATABASE_URL")
     redis_url: str = Field(..., validation_alias="REDIS_URL")
 
-    cors_origins: List[str] = Field(default_factory=list, validation_alias="CORS_ORIGINS")
+    # Default local dev origins; override via CORS_ORIGINS env
+    cors_origins: List[str] = Field(
+        default_factory=lambda: ["http://localhost:5173", "http://127.0.0.1:5173"],
+        validation_alias="CORS_ORIGINS",
+    )
 
     ai_api_key: str | None = Field(default=None, validation_alias="AI_API_KEY")
     ai_api_base: str = Field("https://api.openai.com", validation_alias="AI_API_BASE")
