@@ -18,12 +18,7 @@ import {
 
 // ✅ FR8 imports
 import { exportSceneV1 } from "@/ai/exportScene";
-import {
-  getApiConfig,
-  getReasonerRuntimeInfo,
-  ReasonerApiError,
-  runReasoningWithFallback,
-} from "@/ai/reasoner";
+import { getReasonerRuntimeInfo, ReasonerApiError, runReasoningWithFallback } from "@/ai/reasoner";
 import { validateReasoningResult } from "@/ui/utils/validateReasoningResult";
 import { createComposite } from "@/core/geometry/composite";
 import type {
@@ -498,7 +493,10 @@ function buildCompositeSubScene(
 // ---- 工具类型：点 / 线段 / 圆 ----
 export type GeometryTool = "point" | "segment" | "circle" | "composite";
 
-const API_DEFAULTS = getApiConfig();
+const API_DEFAULTS = {
+  allowMockFallback: true,
+  maxRetry: 1,
+};
 
 let autosaveTimer: ReturnType<typeof setTimeout> | null = null;
 let pendingAutosave: SavedRecordV1 | null = null;

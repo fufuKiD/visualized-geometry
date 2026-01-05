@@ -139,6 +139,8 @@ export const useAuthStore = defineStore("auth", {
       const res = await meApi();
       if (!res.ok) {
         if (!opts?.silent) this.lastError = res.message;
+        // 避免卡在“假登录”状态
+        this.clearSession(true);
         return { ok: false, message: res.message };
       }
       this.userName = normalizeName(res.data.name ?? res.data.id);

@@ -193,8 +193,9 @@
                 :style="{ top: `${menuPosition.top}px`, left: `${menuPosition.left}px` }"
                 @click.stop
               >
-                <div class="px-3 py-2 text-[11px] text-secondary border-b border-surface/60">已登录</div>
-                <div class="px-3 py-2 text-sm text-primary truncate">{{ auth.userName }}</div>
+                <div class="px-3 py-2 text-[13px] text-primary font-semibold border-b border-surface/60 truncate">
+                  {{ auth.userName ?? '未命名用户' }}
+                </div>
                 <button
                   type="button"
                   class="w-full text-left px-3 py-2 text-[13px] hover:bg-surface-strong"
@@ -520,8 +521,8 @@ const userMenuPanel = ref<HTMLElement | null>(null);
 const menuPosition = ref({ top: 56, left: 12 });
 const userInitial = computed(() => {
   const name = auth.userName?.trim();
-  if (!name) return "U";
-  return name[0]?.toUpperCase?.() ?? "U";
+  if (!name) return "?";
+  return name[0]?.toUpperCase?.() ?? "?";
 });
 
 const userPrefs = loadUserPrefs();
