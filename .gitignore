@@ -14,6 +14,12 @@ dist-ssr
 coverage
 *.local
 
+# Backend local artifacts (do not commit)
+backend/.env
+backend/dev.db
+backend/app/__pycache__/
+backend/app/routes/__pycache__/
+
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json
